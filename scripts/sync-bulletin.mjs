@@ -307,6 +307,17 @@ if (!pdfUrl) {
     } else {
       continue;
     }
+    // 제목의 연도가 오타일 수 있다 — "11/29/2006"처럼 20년 전으로 적히면
+    // 그 글이 목록 맨 뒤로 밀려 이번 주 주보를 못 찾는다(2026-11-29).
+    // 올해 앞뒤 1년을 벗어나면 월·일만 믿고 연도는 달력에서 고쳐 쓴다.
+    const la = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+    if (Math.abs(Number(y) - la.getFullYear()) > 1) {
+      const fixed = String(inferYear(Number(mo), Number(d)));
+      console.log(
+        `  · 게시글 제목의 연도가 이상합니다: "${a.text}" — ${y}년을 ${fixed}년으로 보고 읽습니다.`,
+      );
+      y = fixed;
+    }
     seen.add(uid);
     dated.push({ ...a, key: `${y}${mo.padStart(2, '0')}${d.padStart(2, '0')}` });
   }
