@@ -992,9 +992,11 @@ async function syncDawnVerses() {
       p.col = i;
     });
     // 표 모양이 주보마다 조금씩 달라, 읽어들인 표를 항상 기록에 남긴다
-    for (let i = dayLine; i <= Math.min(dayLine + 6, lines.length - 1); i++) {
+    const from = Math.max(0, dayLine - 3);
+    const to = Math.min(dayLine + 12, lines.length - 1);
+    for (let i = from; i <= to; i++) {
       const t = lines[i].replace(/\s+/g, ' ').trim();
-      if (t) console.log(`      | ${t.slice(0, 120)}`);
+      console.log(`      |${i === dayLine ? '▶' : ' '}${String(i).padStart(4)} ${t.slice(0, 160)}`);
     }
   }
   // 안식 주간처럼 그 주 새벽예배를 통째로 쉬는 주는 성경 본문 칸이 하나도
