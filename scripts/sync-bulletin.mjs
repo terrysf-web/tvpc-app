@@ -244,6 +244,7 @@ function findPptxInPost(postHtml, postAnchors) {
 // (이 파일은 함수 선언 사이에 실행 코드가 섞여 있어, 쓰이는 곳보다 위에서
 //  선언해야 한다 — 아래에 두면 'before initialization' 오류가 난다.)
 let dawnFromVerses = [];
+let dawnFridayFromVerses = null;
 
 // 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_PPTX 일 때만 쓴다
 let pptxUrl = null;
@@ -1122,13 +1123,22 @@ async function syncDawnVerses() {
 
   // 주보 화면에 쓸 표도 여기서 만들어 둔다 — 같은 표를 두 군데서 따로 읽다
   // 보니, 등록은 5일 맞는데 화면에는 3일만 나오는 일이 있었다(2026-11-29).
-  dawnFromVerses = days
-    .map((d) => {
-      const best = matched.get(d);
-      const label = best?.label ?? (best && !best.qt ? `${best.book} ${best.chapter}장` : null);
-      return label ? { day: `${d.dow}(${d.dom}일)`, passage: label } : null;
-    })
-    .filter(Boolean);
+  // 요일 줄 맨 끝에는 금요성령집회 칸이 한 번 더 붙는다("… 토(5일) 금(4일)").
+  // 같은 요일이 두 번 나오면 뒤엣것이 금요집회다 — 새벽예배 표에서 빼낸다.
+  dawnFromVerses = [];
+  dawnFridayFromVerses = null;
+  const seenDay = new Set();
+  for (const d of days) {
+    const best = matched.get(d);
+    const label = best?.label ?? (best && !best.qt ? `${best.book} ${best.chapter}장` : null);
+    if (!label) continue;
+    const key = `${d.dow}(${d.dom}일)`;
+    if (seenDay.has(key)) dawnFridayFromVerses = { day: key, passage: label };
+    else {
+      seenDay.add(key);
+      dawnFromVerses.push({ day: key, passage: label });
+    }
+  }
 
   console.log('[말씀] 새벽예배 본문 등록:');
   let wrote = 0;
@@ -2922,6 +2932,13 @@ try {
         day: fixDayLabel(d.day),
         passage: fixPassageBookName(d.passage, bibleForNames),
       }));
+      // 금요집회 본문도 등록 쪽이 더 자세하다("베드로전서" → "베드로전서 강해")
+      if (dawnFridayFromVerses) {
+        fridayReading = {
+          day: fixDayLabel(dawnFridayFromVerses.day),
+          passage: fixPassageBookName(dawnFridayFromVerses.passage, bibleForNames),
+        };
+      }
     }
     if (dawnReadings.length) {
       console.log(`[주보] 새벽예배 본문 ${dawnReadings.length}일 추출`);
