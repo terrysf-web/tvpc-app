@@ -888,6 +888,14 @@ function isRestMark(p) {
 async function syncDawnVerses() {
   const lines = pdfText().split('\n');
 
+  // 개역개정 본문 로드 (책이름 → 장별 절 배열)
+  const { gunzipSync } = await import('node:zlib');
+  const scriptDir = new URL('.', import.meta.url).pathname;
+  const bible = JSON.parse(gunzipSync(readFileSync(join(scriptDir, 'data', 'gae.json.gz'))).toString());
+  // 표기 차이(요한1서↔요한일서)와 한 글자 오타(예례미야→예레미야) 모두 허용
+  const findBook = (name) => findBookIn(bible, name);
+
+
   // 요일 토큰 줄 찾기 — "화(21일) 수(22일) …"(3개 이상, 예전 서식 — 요일들이
   // 한 줄에 가로로 나란함)와, "화(8일):이사야39장"처럼 요일마다 한 줄에
   // 요일·본문이 같이 찍히는 2026-09-06부터의 서식을 모두 지원한다.
@@ -948,16 +956,11 @@ async function syncDawnVerses() {
     // 생명의 삶 본문으로 채운다 — 날짜에 맞는 그날 본문이라 순서가 맞는다.
     trouble('새벽예배 본문', '주보에서 새벽예배 요일표를 읽지 못했습니다');
     console.log('  → 새벽예배 요일표를 못 읽었습니다 — 화~토를 생명의 삶 본문으로 채웁니다.');
-    const { gunzipSync } = await import('node:zlib');
-    const scriptDir = new URL('.', import.meta.url).pathname;
-    const bible = JSON.parse(
-      gunzipSync(readFileSync(join(scriptDir, 'data', 'gae.json.gz'))).toString(),
-    );
     const toIso = (d) => (d ? d.toISOString().slice(0, 10) : null);
     const dates = ['화', '수', '목', '금', '토']
       .map((dow) => toIso(bulletinWeekDate(dow, null)))
       .filter(Boolean);
-    if (dates.length) await syncQtVerses(dates, bible, (n) => findBookIn(bible, n));
+    if (dates.length) await syncQtVerses(dates, bible, findBook);
     return;
   }
 
@@ -974,6 +977,53 @@ async function syncDawnVerses() {
         passages.push(m[1] ? { book: m[1], chapter: Number(m[2]) } : { qt: true });
       }
       if (passages.length) break;
+    }
+
+    // 책 이름과 장이 서로 다른 줄에 찍힌 표도 읽는다.
+    //
+    // 2026-11-29 주보 — "예레미야 애가 1장"은 한 칸에 다 안 들어가서 두 줄로
+    // 나뉘어 찍혔다.
+    //    48 │              예레미야 51장  예레미야 52장
+    //    49 │ 예레미야 애가  예레미야 애가  예레미야 애가  베드로전서
+    //    52 │     1장           2장            3장          강해
+    // 예전에는 48줄만 읽고 멈춰서 목·금·토 본문이 통째로 빠졌다. 책 이름만
+    // 있는 줄을 만나면 아래에서 "N장"만 늘어선 줄을 찾아 순서대로 이어 붙인다.
+    {
+      const BARE_BOOK = /[가-힣]+(?:\s[가-힣]+)?/g;
+      const BARE_CH = /(\d{1,3})\s*장|강해/g;
+      const isChapterRow = (l) => {
+        const t = l.trim();
+        if (!t) return false;
+        const hits = [...t.matchAll(BARE_CH)].length;
+        return hits >= 2 && t.replace(BARE_CH, '').replace(/\s+/g, '').length === 0;
+      };
+      for (let i = dayLine + 1; i <= Math.min(dayLine + 10, lines.length - 1); i++) {
+        const line = lines[i];
+        if (!line.trim() || /\d{1,3}\s*장/.test(line) || isChapterRow(line)) continue;
+        const books = [...line.matchAll(BARE_BOOK)]
+          .map((m) => ({ name: m[0].trim(), col: m.index }))
+          .filter((b) => findBookIn(bible, b.name));
+        if (books.length < 2) continue;
+        // 아래 네 줄 안에서 "장"만 늘어선 줄 찾기
+        let chRow = null;
+        for (let j = i + 1; j <= Math.min(i + 4, lines.length - 1); j++) {
+          if (isChapterRow(lines[j])) {
+            chRow = [...lines[j].matchAll(BARE_CH)].map((m) => (m[1] ? Number(m[1]) : null));
+            break;
+          }
+        }
+        if (!chRow) continue;
+        console.log(
+          `      · 두 줄로 나뉜 본문 이어 붙임: ${books.map((b) => b.name).join(' / ')}` +
+            ` + ${chRow.map((c) => c ?? '강해').join(' / ')}`,
+        );
+        books.forEach((b, k) => {
+          const ch = chRow[k];
+          // "강해"처럼 장이 아닌 칸(금요성령집회)은 성경 장으로 등록하지 않는다
+          passages.push(ch ? { book: b.name, chapter: ch } : { qt: true, label: `${b.name} 강해` });
+        });
+        break;
+      }
     }
     // 요일과 본문을 "왼쪽에서 몇 번째 칸인가"로 짝지어 준다.
     //
@@ -1017,13 +1067,6 @@ async function syncDawnVerses() {
         .map((p) => `${p.qt ? '생명의삶' : `${p.book}${p.chapter}`}@${Math.round(p.col)}`)
         .join(' ')}`,
   );
-
-  // 개역개정 본문 로드 (책이름 → 장별 절 배열)
-  const { gunzipSync } = await import('node:zlib');
-  const scriptDir = new URL('.', import.meta.url).pathname;
-  const bible = JSON.parse(gunzipSync(readFileSync(join(scriptDir, 'data', 'gae.json.gz'))).toString());
-  // 표기 차이(요한1서↔요한일서)와 한 글자 오타(예례미야→예레미야) 모두 허용
-  const findBook = (name) => findBookIn(bible, name);
 
   // 주보 날짜(주일) 다음 1~7일 중 요일이 맞는 날짜로 환산.
   //
