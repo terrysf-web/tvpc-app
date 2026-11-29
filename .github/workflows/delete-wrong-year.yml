@@ -1,0 +1,23 @@
+# 연도가 잘못 들어간 주보·말씀 문서 정리(기본은 보여주기만).
+name: Delete wrong-year docs (one-off)
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: '1 을 넣으면 실제로 지웁니다 (비우면 보여주기만)'
+        required: false
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save firebase-admin @google-cloud/firestore @google-cloud/storage
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/delete-wrong-year.mjs
