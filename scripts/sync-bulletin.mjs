@@ -240,6 +240,11 @@ function findPptxInPost(postHtml, postAnchors) {
     null
   );
 }
+// 새벽예배 본문 등록에서 짝지은 요일↔본문 — 주보 화면 표에도 그대로 쓴다.
+// (이 파일은 함수 선언 사이에 실행 코드가 섞여 있어, 쓰이는 곳보다 위에서
+//  선언해야 한다 — 아래에 두면 'before initialization' 오류가 난다.)
+let dawnFromVerses = [];
+
 // 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_PPTX 일 때만 쓴다
 let pptxUrl = null;
 // 받은 PDF의 첨부 파일 이름 — 날짜를 읽을 때 게시글 제목보다 먼저 본다
@@ -884,9 +889,6 @@ function isRestMark(p) {
     String(p ?? '').replace(/\s+/g, ''),
   );
 }
-
-/** 새벽예배 본문 등록에서 짝지은 요일↔본문 — 주보 화면 표에도 그대로 쓴다 */
-let dawnFromVerses = [];
 
 async function syncDawnVerses() {
   const lines = pdfText().split('\n');
