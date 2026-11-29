@@ -242,6 +242,8 @@ function findPptxInPost(postHtml, postAnchors) {
 }
 // 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_PPTX 일 때만 쓴다
 let pptxUrl = null;
+// 받은 PDF의 첨부 파일 이름 — 날짜를 읽을 때 게시글 제목보다 먼저 본다
+let pdfFileName = '';
 // PDF 없이 PPTX만 올라온 글을 만났을 때 그 파일 이름 (안내 문구에 쓴다)
 let lastPptxName = null;
 
@@ -264,6 +266,7 @@ if (!pdfUrl && TARGET_URL) {
     process.exit(1);
   }
   pdfLabel = cand.text || pdfLabel;
+  pdfFileName = cand.text || '';
   pdfUrl = cand.href.startsWith('?') ? `${postUrl.split('?')[0]}${cand.href}` : cand.href;
   const pp = findPptxInPost(postHtml, postAnchors);
   if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
@@ -376,6 +379,7 @@ if (!pdfUrl) {
     pdfLabel = post.text;
     pdfUrl = cand.href.startsWith('?') ? `${postUrl.split('?')[0]}${cand.href}` : cand.href;
     if (!pdfLabel) pdfLabel = cand.text;
+    pdfFileName = cand.text || '';
     const pp = findPptxInPost(postHtml, postAnchors);
     if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
     if (process.env.DEBUG_PPTX) {
@@ -438,12 +442,36 @@ console.log(`  ✓ 다운로드 ${Math.round(pdfBuf.length / 1024)}KB`);
 
 // 날짜: 링크/제목/파일명에서 YYYYMMDD 우선, 없으면 다가오는 주일(LA 기준)
 function bulletinDate() {
-  const hay = `${pdfUrl} ${pdfLabel}`;
+  /**
+   * 연도가 터무니없으면(오타) 월·일만 믿고 달력에서 고쳐 쓴다.
+   * 2026-11-29 주보가 "New 11/29/2006 주보"로 올라와, 20년 전 날짜로
+   * 저장될 뻔했다.
+   */
+  const sane = (y, mo, d) => {
+    const la = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+    let yy = Number(y);
+    if (Math.abs(yy - la.getFullYear()) > 1) {
+      let best = la.getFullYear();
+      let bestDiff = Infinity;
+      for (const cy of [la.getFullYear() - 1, la.getFullYear(), la.getFullYear() + 1]) {
+        const diff = Math.abs(new Date(cy, Number(mo) - 1, Number(d)) - la);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = cy;
+        }
+      }
+      console.log(`  · 주보 날짜의 연도가 이상합니다 — ${yy}년을 ${best}년으로 보고 씁니다.`);
+      yy = best;
+    }
+    return `${yy}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+  // 첨부 파일 이름(20261129.pdf)이 제목보다 믿을 만해서 먼저 본다
+  const hay = `${pdfFileName} ${pdfUrl} ${pdfLabel}`;
   let m = hay.match(/(20\d{2})[-._/]?(\d{2})[-._/]?(\d{2})/) ?? hay.match(/(20\d{2})년\s*(\d{1,2})월\s*(\d{1,2})일/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if (m) return sane(m[1], m[2], m[3]);
   // 게시글 제목의 M/D/YYYY (예: 7/19/2026 주보)
   m = hay.match(/(\d{1,2})\/(\d{1,2})\/(20\d{2})/);
-  if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  if (m) return sane(m[3], m[1], m[2]);
   const la = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
   la.setDate(la.getDate() + ((7 - la.getDay()) % 7));
   return `${la.getFullYear()}-${String(la.getMonth() + 1).padStart(2, '0')}-${String(la.getDate()).padStart(2, '0')}`;
