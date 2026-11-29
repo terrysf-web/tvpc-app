@@ -885,6 +885,9 @@ function isRestMark(p) {
   );
 }
 
+/** 새벽예배 본문 등록에서 짝지은 요일↔본문 — 주보 화면 표에도 그대로 쓴다 */
+let dawnFromVerses = [];
+
 async function syncDawnVerses() {
   const lines = pdfText().split('\n');
 
@@ -1114,6 +1117,16 @@ async function syncDawnVerses() {
     p.used = true;
     matched.set(day, p);
   }
+
+  // 주보 화면에 쓸 표도 여기서 만들어 둔다 — 같은 표를 두 군데서 따로 읽다
+  // 보니, 등록은 5일 맞는데 화면에는 3일만 나오는 일이 있었다(2026-11-29).
+  dawnFromVerses = days
+    .map((d) => {
+      const best = matched.get(d);
+      const label = best?.label ?? (best && !best.qt ? `${best.book} ${best.chapter}장` : null);
+      return label ? { day: `${d.dow}(${d.dom}일)`, passage: label } : null;
+    })
+    .filter(Boolean);
 
   console.log('[말씀] 새벽예배 본문 등록:');
   let wrote = 0;
@@ -2896,6 +2909,18 @@ try {
           passage: fixPassageBookName(dr.friday.passage, bibleForNames),
         }
       : null;
+    // 등록 쪽이 더 많은 날을 읽었으면 그걸 쓴다 — 같은 표를 두 군데서 읽는데,
+    // 책 이름과 장이 두 줄로 나뉜 주보는 등록 쪽만 제대로 이어 붙인다.
+    if (dawnFromVerses.length > dawnReadings.length) {
+      console.log(
+        `[주보] 새벽예배 표: 화면용 ${dawnReadings.length}일 → 등록 결과 ${dawnFromVerses.length}일로 맞춥니다`,
+      );
+      dawnReadings = dawnFromVerses.map((d) => ({
+        ...d,
+        day: fixDayLabel(d.day),
+        passage: fixPassageBookName(d.passage, bibleForNames),
+      }));
+    }
     if (dawnReadings.length) {
       console.log(`[주보] 새벽예배 본문 ${dawnReadings.length}일 추출`);
       for (const d of dawnReadings) console.log(`   · ${d.day}: ${d.passage}`);
