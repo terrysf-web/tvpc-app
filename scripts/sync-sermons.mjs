@@ -940,13 +940,19 @@ async function syncChurchVideos() {
     if (!cur.exists) {
       // 처음 보는 영상만 내용을 채운다 — 이미 있는 문서(설교 등)는 제목·
       // 분류를 건드리지 않는다. 홈페이지에서 보강해 둔 내용이 덮이면 안 된다.
+      // 분류는 제목·주보가 정한 그대로 둔다.
+      //
+      // 예전에는 재생목록으로 처음 들어온 영상이 설교여도 '기타'로 바꿔
+      // 저장했다(설교 탭에 겹쳐 보이지 않게 하려던 것). 그 바람에
+      // "추수감사주일 어린이 설교"가 말씀 탭에서 빠지고 영상 탭에만 남았다.
+      // 이제 영상 탭에서 설교를 따로 거르므로 바꿀 이유가 없다.
       Object.assign(payload, {
-        category: p.category === 'sermon' ? 'etc' : p.category,
+        category: p.category,
         title: p.title,
-        subtitle: LABEL[p.category === 'sermon' ? 'etc' : p.category],
+        subtitle: p.category === 'sermon' ? classify(v.title, date) : LABEL[p.category],
         scripture: p.scripture,
         date,
-        service: LABEL[p.category === 'sermon' ? 'etc' : p.category],
+        service: p.category === 'sermon' ? classify(v.title, date) : LABEL[p.category],
         duration: '',
         series: '교회 영상',
         youtubeId: v.id,
@@ -957,6 +963,22 @@ async function syncChurchVideos() {
     // 설교 날짜가 덮이면 안 된다). 다만 날짜 바로잡기로 돌렸을 때는 다시
     // 읽은 값을 실제로 적어야 한다 — 전에는 여기서 막혀, 로그에는 제대로
     // 찍히는데 저장은 안 되는 상태였다.
+    // 예전에 '기타'로 바꿔 저장해 둔 설교 되돌리기 — 재생목록으로 들어온
+    // 문서(series='교회 영상') 중 제목에 "설교"가 든 것만 바로잡는다.
+    // (VBS·선교영상처럼 진짜 기타인 영상은 제목에 "설교"가 없어 안 건드린다.)
+    if (
+      cur.exists &&
+      cur.get('series') === '교회 영상' &&
+      (cur.get('category') ?? 'sermon') === 'etc' &&
+      /설교/.test(String(cur.get('title') ?? v.title))
+    ) {
+      const svc = classify(v.title, cur.get('date') || date);
+      payload.category = 'sermon';
+      payload.subtitle = svc;
+      payload.service = svc;
+      console.log(`  ↺ 기타 → 설교로 되돌림: ${cur.get('title') ?? p.title}`);
+    }
+
     let mark = cur.exists ? '✓' : '+';
     if (cur.exists && REFRESH_CHURCH_DATES && date && cur.get('date') !== date) {
       payload.date = date;
