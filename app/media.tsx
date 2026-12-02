@@ -60,8 +60,12 @@ export default function MediaScreen() {
   // 같은 교회 영상은 하나도 없었다. 무엇을 보여줄지는 교회가 정하는 게
   // 맞으므로, 이제 재생목록에 넣고 빼는 것이 곧 앱에 올리고 내리는 일이
   // 된다(sync-sermons.mjs의 syncChurchVideos가 표시를 적는다).
+  //
+  // 다만 설교는 재생목록에 들어 있어도 여기 안 보여준다 — 설교는 "말씀"에서
+  // 본다. 재생목록에 주일설교가 들어가는 바람에 영상 탭 첫 칸이 설교로
+  // 채워졌었다(2026-11-29 "큰 민족을 이루라").
   const videos = sermons
-    .filter((s) => s.churchVideo)
+    .filter((s) => s.churchVideo && (s.category ?? 'sermon') !== 'sermon')
     .sort((a, b) => (a.churchVideoOrder ?? 0) - (b.churchVideoOrder ?? 0));
   const isEunhyeane = (s: SermonDoc) => /은혜안에/.test(s.title) && !!s.youtubeId;
 
