@@ -564,8 +564,24 @@ async function syncWebSermons() {
         // 덮어쓰면 그 영상이 통째로 다른 설교가 되어 버린다.
         console.log(`  · ${w.date}  ${w.title} — 같은 날 설교가 여럿인데 짝을 못 찾아 건너뜁니다`);
       }
-    } else if (targets.some((d) => d.service === '주일예배')) {
-      targets = targets.filter((d) => d.service === '주일예배');
+    } else if (targets.length > 1) {
+      // 홈페이지 설교는 하나인데 그날 영상이 여럿인 경우(주일설교 + 어린이
+      // 설교 + 특송 …). 예전에는 "예배가 주일예배인 것"만 걸렀는데, 어린이
+      // 설교도 주일예배라 둘 다 남아 한 설교가 두 영상에 덮였다 —
+      // 2026-11-22 어린이 설교가 주일설교 제목·설교자로 통째로 바뀌었다.
+      // 제목이 맞는 영상에만 쓰고, 가릴 수 없으면 아무것도 건드리지 않는다.
+      const byTitle = targets.filter((d) => {
+        const nd = normTitle(d.title);
+        return nd && nw && (nd === nw || nd.includes(nw) || nw.includes(nd));
+      });
+      if (byTitle.length) targets = byTitle;
+      else targets = targets.filter((d) => d.service === '주일예배');
+      if (targets.length > 1) {
+        console.log(
+          `  · ${w.date}  ${w.title} — 그날 영상이 ${targets.length}개인데 가릴 수 없어 건너뜁니다`,
+        );
+        targets = [];
+      }
     }
     if (targets.length === 0 && nw.length >= 4) {
       targets = videoDocs.filter((d) => {
@@ -963,6 +979,20 @@ async function syncChurchVideos() {
     // 설교 날짜가 덮이면 안 된다). 다만 날짜 바로잡기로 돌렸을 때는 다시
     // 읽은 값을 실제로 적어야 한다 — 전에는 여기서 막혀, 로그에는 제대로
     // 찍히는데 저장은 안 되는 상태였다.
+    // 재생목록으로 들어온 문서(series='교회 영상')는 제목을 늘 유튜브와
+    // 맞춘다 — 홈페이지 설교 정보가 잘못 덮인 적이 있어(2026-11-22 어린이
+    // 설교), 다음 동기화에서 저절로 되살아나게 한다.
+    if (cur.exists && cur.get('series') === '교회 영상' && cur.get('title') !== p.title) {
+      payload.title = p.title;
+      payload.category = p.category;
+      payload.scripture = p.scripture;
+      payload.preacher = p.speaker || '';
+      const svc = p.category === 'sermon' ? classify(v.title, cur.get('date') || date) : LABEL[p.category];
+      payload.subtitle = svc;
+      payload.service = svc;
+      console.log(`  ↻ 제목 되살림: "${cur.get('title')}" → "${p.title}"`);
+    }
+
     // 예전에 '기타'로 바꿔 저장해 둔 설교 되돌리기 — 재생목록으로 들어온
     // 문서(series='교회 영상') 중 제목에 "설교"가 든 것만 바로잡는다.
     // (VBS·선교영상처럼 진짜 기타인 영상은 제목에 "설교"가 없어 안 건드린다.)
