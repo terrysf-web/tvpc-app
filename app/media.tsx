@@ -64,9 +64,17 @@ export default function MediaScreen() {
   // 다만 설교는 재생목록에 들어 있어도 여기 안 보여준다 — 설교는 "말씀"에서
   // 본다. 재생목록에 주일설교가 들어가는 바람에 영상 탭 첫 칸이 설교로
   // 채워졌었다(2026-11-29 "큰 민족을 이루라").
-  const videos = sermons
+  // 찬양(특송·성가대 등)은 재생목록에 없어도 여기 보여준다 — 재생목록은
+  // 교회가 챙겨 넣어야 하는데, 특송이 빠지면 앱 어디에도 안 보인다.
+  // 재생목록에 든 것을 먼저(교회가 정한 차례), 그 뒤에 나머지 찬양을 최신순.
+  const inList = sermons
     .filter((s) => s.churchVideo && (s.category ?? 'sermon') !== 'sermon')
     .sort((a, b) => (a.churchVideoOrder ?? 0) - (b.churchVideoOrder ?? 0));
+  const listed = new Set(inList.map((s) => s.id));
+  const praiseExtra = sermons
+    .filter((s) => !listed.has(s.id) && s.category === 'praise')
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const videos = [...inList, ...praiseExtra];
   const isEunhyeane = (s: SermonDoc) => /은혜안에/.test(s.title) && !!s.youtubeId;
 
   // 찬양 탭 — 은혜안에 찬양팀 채널에서 가져온 것 + 교회 채널에 올라온

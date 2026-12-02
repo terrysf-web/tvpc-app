@@ -564,6 +564,12 @@ async function syncWebSermons() {
         // 덮어쓰면 그 영상이 통째로 다른 설교가 되어 버린다.
         console.log(`  · ${w.date}  ${w.title} — 같은 날 설교가 여럿인데 짝을 못 찾아 건너뜁니다`);
       }
+      if (targets.length > 1) {
+        // 제목까지 봐도 여럿이면(이미 한 번 잘못 덮여 제목이 같아진 경우)
+        // 더 덮지 않는다 — 덮을수록 원래 내용이 사라진다.
+        console.log(`  · ${w.date}  ${w.title} — 제목이 같은 영상이 ${targets.length}개라 건너뜁니다`);
+        targets = [];
+      }
     } else if (targets.length > 1) {
       // 홈페이지 설교는 하나인데 그날 영상이 여럿인 경우(주일설교 + 어린이
       // 설교 + 특송 …). 예전에는 "예배가 주일예배인 것"만 걸렀는데, 어린이
@@ -926,6 +932,15 @@ async function syncChurchVideos() {
   }
   console.log(`\n교회 영상 재생목록 "${name}" — ${videos.length}개`);
 
+  // 한 설교가 여러 영상에 잘못 덮이면 같은 날 같은 제목 문서가 둘이 된다 —
+  // 그런 문서는 유튜브 제목으로 되살린다.
+  const flat = (t) => String(t ?? '').replace(/[\s"“”'’·|–—-]/g, '').toLowerCase();
+  const sameTitleByDate = new Map();
+  for (const d of (await db.collection('sermons').get()).docs) {
+    const k = `${d.get('date')}|${flat(d.get('title'))}`;
+    sameTitleByDate.set(k, (sameTitleByDate.get(k) ?? 0) + 1);
+  }
+
   const inList = new Set();
   const unknownDates = [];
   const fixedDates = [];
@@ -982,7 +997,11 @@ async function syncChurchVideos() {
     // 재생목록으로 들어온 문서(series='교회 영상')는 제목을 늘 유튜브와
     // 맞춘다 — 홈페이지 설교 정보가 잘못 덮인 적이 있어(2026-11-22 어린이
     // 설교), 다음 동기화에서 저절로 되살아나게 한다.
-    if (cur.exists && cur.get('series') === '교회 영상' && cur.get('title') !== p.title) {
+    const clobbered =
+      cur.exists &&
+      cur.get('title') !== p.title &&
+      (sameTitleByDate.get(`${cur.get('date')}|${flat(cur.get('title'))}`) ?? 0) > 1;
+    if (cur.exists && (cur.get('series') === '교회 영상' || clobbered) && cur.get('title') !== p.title) {
       payload.title = p.title;
       payload.category = p.category;
       payload.scripture = p.scripture;
