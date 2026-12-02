@@ -296,6 +296,9 @@ function parseFeed(xml) {
  *   "…찬양/워십/찬송가…"                                → 찬양
  *   "…선교영상…"                                       → 기타
  */
+/** 주보에서 모은 찬양 곡 제목 — 아래 loadBulletinSongs()가 채운다 */
+let bulletinSongs = new Set();
+
 function parseVideo(rawTitle, published) {
   let title = rawTitle.trim();
   let category = 'sermon';
@@ -306,7 +309,11 @@ function parseVideo(rawTitle, published) {
   if (/\[?\s*말씀\s*팟캐스트\s*\]?/.test(title)) {
     category = 'podcast';
     title = title.replace(/^\[?\s*말씀\s*팟캐스트\s*\]?\s*/, '').trim();
-  } else if (/찬양|워십|찬송가|특송|성가|연주|반주|soloist|instrumental|hymn|worship|praise/i.test(title)) {
+  } else if (
+    /찬양|워십|찬송가|특송|성가|연주|반주|독창|중창|합창|솔로|듀엣|성악|소프라노|테너|알토|베이스|바리톤|메조|soloist|instrumental|hymn|worship|praise|choir|solo|soprano|tenor|alto|baritone/i.test(
+      title,
+    )
+  ) {
     category = 'praise';
   } else if (/선교영상|광고|안내영상|스케치|하이라이트/.test(title)) {
     category = 'etc';
@@ -352,7 +359,47 @@ function parseVideo(rawTitle, published) {
     title = title.slice(0, sm.index).trim();
   }
 
+  // 제목에 "특송"·"찬양" 같은 낱말이 없어도, 그 곡이 주보의 찬양 칸에
+  // 실려 있으면 찬양이다 — 제목 표기는 매번 달라지지만 주보는 교회가 적은
+  // 것이라 믿을 만하다.
+  // (2026-11-22 "산마다 불이 탄다 고운 단풍에 - 소프라노 박수경"이 낱말에
+  //  하나도 안 걸려 설교로 올라갔다. 주보 헌금 칸에 그 곡이 있다.)
+  if (category === 'sermon') {
+    const flat = title.replace(/\s+/g, '');
+    for (const song of bulletinSongs) {
+      if (flat.includes(song)) {
+        category = 'praise';
+        break;
+      }
+    }
+  }
+
   return { title, category, date, scripture, speaker };
+}
+
+/**
+ * 주보에 실린 찬양 곡 제목 모음.
+ *
+ * 예배 순서에서 찬송가·특별 찬양·헌금·송영·어린이 찬양 같은 "찬양 칸"의
+ * 대괄호 안 곡 제목만 모은다. 성경 참조(장:절)는 뺀다.
+ */
+async function loadBulletinSongs() {
+  const SONG_ITEM = /찬송|찬양|헌금|송영|특송|경배와\s*기도|결단/;
+  const out = new Set();
+  const snap = await db.collection('bulletins').get();
+  for (const d of snap.docs) {
+    for (const item of d.get('order') ?? []) {
+      if (!SONG_ITEM.test(String(item?.name ?? ''))) continue;
+      const text = [item.shared, item.service1, item.service2].filter(Boolean).join('\n');
+      for (const m of text.matchAll(/\[([^\]]+)\]/g)) {
+        const t = m[1].replace(/\s+/g, '');
+        // 성경 참조(하박국3:17-19)와 너무 짧은 조각은 뺀다
+        if (t.length >= 5 && !/\d+\s*[:：]\s*\d/.test(t)) out.add(t);
+      }
+    }
+  }
+  console.log(`주보에서 찬양 곡 제목 ${out.size}개를 모았습니다.`);
+  return out;
 }
 
 /* ---------------- 교회 홈페이지(/wp/sermons/) 정식 설교 정보 ---------------- */
@@ -785,6 +832,8 @@ if (!BACKFILL && videos.length > 0) {
 }
 
 const LABEL = { sermon: '설교', podcast: '팟캐스트', praise: '찬양', etc: '기타' };
+
+bulletinSongs = await loadBulletinSongs();
 
 let wrote = 0;
 for (const v of videos) {
