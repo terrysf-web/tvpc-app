@@ -67,14 +67,14 @@ export default function MediaScreen() {
   // 찬양(특송·성가대 등)은 재생목록에 없어도 여기 보여준다 — 재생목록은
   // 교회가 챙겨 넣어야 하는데, 특송이 빠지면 앱 어디에도 안 보인다.
   // 재생목록에 든 것을 먼저(교회가 정한 차례), 그 뒤에 나머지 찬양을 최신순.
-  const inList = sermons
-    .filter((s) => s.churchVideo && (s.category ?? 'sermon') !== 'sermon')
-    .sort((a, b) => (a.churchVideoOrder ?? 0) - (b.churchVideoOrder ?? 0));
-  const listed = new Set(inList.map((s) => s.id));
-  const praiseExtra = sermons
-    .filter((s) => !listed.has(s.id) && s.category === 'praise')
+  // 최신순으로 보여준다 — 예전에는 재생목록 차례를 먼저 쓰고 나머지 찬양을
+  // 뒤에 붙였는데, 그러면 이번 주 특송이 45번째쯤으로 내려가 안 보였다.
+  const videos = sermons
+    .filter(
+      (s) =>
+        (s.churchVideo || s.category === 'praise') && (s.category ?? 'sermon') !== 'sermon',
+    )
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const videos = [...inList, ...praiseExtra];
   const isEunhyeane = (s: SermonDoc) => /은혜안에/.test(s.title) && !!s.youtubeId;
 
   // 찬양 탭 — 은혜안에 찬양팀 채널에서 가져온 것 + 교회 채널에 올라온
