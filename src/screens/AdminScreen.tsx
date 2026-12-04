@@ -298,6 +298,12 @@ export default function AdminScreen() {
   // "녹음 정지"를 눌렀을 때 바로 멈추지 않고 한 번 묻는다 — 실수로 눌러
   // 새벽설교가 6초만 녹음된 적이 있다(2026-12-04).
   const [askStop, setAskStop] = useState(false);
+  // 녹음 시작 전 확인 — 방해금지·자동 잠금을 챙기셨는지 한 번 짚는다.
+  // 앱은 폰의 방해금지를 켤 수 없어서(아이폰이 막아 둔다) 여쭙는 게 전부다.
+  const [askStart, setAskStart] = useState(false);
+  const [okDnd, setOkDnd] = useState(false);
+  const [okAwake, setOkAwake] = useState(false);
+  const [showDndHelp, setShowDndHelp] = useState(false);
   const [showUrlForm, setShowUrlForm] = useState(false);
 
   // 소식 폼
@@ -1504,6 +1510,62 @@ export default function AdminScreen() {
                   </Text>
                 )}
                 {!!rec.error && <Text style={styles.recError}>{rec.error}</Text>}
+                {/* 녹음 시작 전 확인 — 아이폰은 앱이 방해금지를 켤 수 없어서
+                    (전화가 오면 녹음이 끊긴다) 시작 전에 한 번 짚어 드린다. */}
+                {!rec.recording && askStart && (
+                  <View style={styles.recConfirm}>
+                    <Text style={styles.recConfirmText}>녹음을 시작하기 전에</Text>
+                    <Pressable style={styles.recCheckRow} onPress={() => setOkDnd(!okDnd)}>
+                      <Text style={styles.recCheckBox}>{okDnd ? '☑' : '☐'}</Text>
+                      <Text style={styles.recCheckLabel}>
+                        방해금지(집중 모드)를 켰습니다 — 전화가 오면 녹음이 끊깁니다
+                      </Text>
+                    </Pressable>
+                    {!rec.keepsAwake && (
+                      <Pressable style={styles.recCheckRow} onPress={() => setOkAwake(!okAwake)}>
+                        <Text style={styles.recCheckBox}>{okAwake ? '☑' : '☐'}</Text>
+                        <Text style={styles.recCheckLabel}>자동 잠금을 꺼 두었습니다</Text>
+                      </Pressable>
+                    )}
+                    <Pressable onPress={() => setShowDndHelp(!showDndHelp)}>
+                      <Text style={styles.recHelpLink}>
+                        {showDndHelp ? '설정하는 법 접기' : '방해금지 설정하는 법 ›'}
+                      </Text>
+                    </Pressable>
+                    {showDndHelp && (
+                      <Text style={styles.recHelpText}>
+                        아이폰 설정 → 집중 모드 → 방해 금지 모드{'\n'}
+                        · 「일정 추가」로 화~토 오전 5:30~7:00을 걸어 두면 매일 저절로
+                        켜집니다{'\n'}
+                        · 같은 화면의 「사람」에서 <Text style={styles.recHelpBold}>반복 전화
+                        허용을 꼭 끄세요</Text> — 안 끄면 3분 안에 두 번 걸릴 때 벨이 울립니다
+                      </Text>
+                    )}
+                    <View style={styles.recRow}>
+                      <Pressable
+                        style={[
+                          styles.primaryBtn,
+                          styles.recBtn,
+                          !(okDnd && (rec.keepsAwake || okAwake)) && { opacity: 0.5 },
+                        ]}
+                        disabled={!(okDnd && (rec.keepsAwake || okAwake))}
+                        onPress={() => {
+                          setAskStart(false);
+                          rec.start();
+                        }}
+                      >
+                        <Text style={styles.primaryBtnText}>시작합니다</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.ghostBtn, styles.recBtn]}
+                        onPress={() => setAskStart(false)}
+                      >
+                        <Text style={styles.ghostBtnText}>취소</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+
                 {/* 정지를 누르면 바로 멈추지 않고 한 번 묻는다 */}
                 {rec.recording && askStop && (
                   <View style={styles.recConfirm}>
@@ -1544,7 +1606,9 @@ export default function AdminScreen() {
                       onPress={() => {
                         setAskStop(false);
                         setShortOk(false);
-                        rec.start();
+                        setOkDnd(false);
+                        setOkAwake(false);
+                        setAskStart(true);
                       }}
                       disabled={busy}
                     >
@@ -2208,6 +2272,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
   },
+  recCheckRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  recCheckBox: { fontFamily: font.bold, fontSize: 16, color: colors.primary, lineHeight: 20 },
+  recCheckLabel: { flex: 1, fontFamily: font.regular, fontSize: 13, color: colors.body, lineHeight: 20 },
+  recHelpLink: { fontFamily: font.bold, fontSize: 12, color: colors.primary },
+  recHelpText: { fontFamily: font.regular, fontSize: 12, color: colors.muted, lineHeight: 19 },
+  recHelpBold: { fontFamily: font.bold, color: colors.body },
   recInterrupted: {
     fontFamily: font.bold,
     fontSize: 13,
