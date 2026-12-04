@@ -669,6 +669,56 @@ const SERMON_AUDIO_OPTS = {
 };
 
 /** ffmpeg 한 번 돌리기 */
+/**
+ * 관리자(목회자 제외)에게 알림 — 고치는 건 관리자 몫이다.
+ * 보내기가 실패해도 하던 일은 그대로 끝나야 하므로 절대 throw 하지 않는다.
+ */
+async function notifyAdminsFn({ title, body, tag }) {
+  try {
+    const db = getFirestore();
+    const adminsSnap = await db.collection('admins').get();
+    const emails = adminsSnap.docs
+      .filter((d) => d.data().role !== 'pastor')
+      .map((d) => String(d.data().email || d.id).toLowerCase())
+      .slice(0, 30);
+    if (emails.length === 0) return;
+    const tokensSnap = await db.collection('pushTokens').where('email', 'in', emails).get();
+    const tokens = tokensSnap.docs.map((d) => d.id);
+    if (tokens.length === 0) return;
+    const res = await getMessaging().sendEachForMulticast({
+      tokens,
+      notification: { title, body },
+      webpush: {
+        notification: { icon: '/icon-192.png', tag },
+        fcmOptions: { link: 'https://app.tvpc.church/admin' },
+      },
+    });
+    console.log(`관리자 알림(${tag}): 기기 ${tokens.length}대 중 ${res.successCount}대 발송`);
+  } catch (e) {
+    console.log(`관리자 알림 실패(무해): ${e.message}`);
+  }
+}
+
+/**
+ * 음성 길이(초) — 못 재면 null.
+ * ffprobe는 따로 안 깔려 있어서, ffmpeg가 찍어 주는 "Duration: 00:36:12.34"를 읽는다.
+ */
+function mediaSeconds(file) {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpegPath, ['-i', file], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (d) => (err += d.toString()));
+    p.on('error', () => resolve(null));
+    p.on('close', () => {
+      const m = err.match(/Duration:\s*(\d+):(\d{2}):(\d{2})(?:\.(\d+))?/);
+      if (!m) return resolve(null);
+      const secs =
+        Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(`0.${m[4] ?? 0}`);
+      resolve(secs > 0 ? secs : null);
+    });
+  });
+}
+
 function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -777,6 +827,19 @@ export const makeSermonVideo = onObjectFinalized(SERMON_AUDIO_OPTS, async (event
       const fixedName = name.replace(/\.\w+$/, '') + '-fix.m4a';
       const url = await uploadWithToken(bucket, tmpFixed, fixedName, 'audio/mp4');
       await db.doc(`verses/${date}`).set({ sermonAudioUrl: url }, { merge: true });
+      // 새벽설교는 보통 30~40분이다. 턱없이 짧으면 녹음이 끊긴 것이니 알린다 —
+      // 2026-12-04에 6초짜리가 그대로 올라가 교인들에게 나갔다.
+      const secs = await mediaSeconds(tmpFixed);
+      if (secs !== null && secs < 5 * 60) {
+        const mm = Math.floor(secs / 60);
+        const ss = Math.round(secs % 60);
+        console.log(`설교 녹음이 짧습니다: ${date} ${mm}분 ${ss}초`);
+        await notifyAdminsFn({
+          title: '설교 녹음이 너무 짧습니다',
+          body: `${date} 설교 녹음이 ${mm > 0 ? `${mm}분 ` : ''}${ss}초밖에 안 됩니다. 녹음이 끊겼는지 확인해 주세요.`,
+          tag: 'short-sermon-audio',
+        });
+      }
       // 손본 파일로 옮겨 붙인 뒤에 원본을 지운다 — 중간에 멈춰도 듣던 주소가 산다
       await bucket.file(name).delete().catch(() => {});
       audioForVideo = tmpFixed;

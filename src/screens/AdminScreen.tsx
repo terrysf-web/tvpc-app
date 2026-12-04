@@ -293,6 +293,8 @@ export default function AdminScreen() {
   // 녹음을 MP3로 바꿔 저장하는 동안(긴 설교는 몇십 초) 단추에 알린다
   const [savingFile, setSavingFile] = useState(false);
   const [upPct, setUpPct] = useState(0);
+  // 짧은 녹음을 한 번 경고한 뒤 다시 누르면 올린다 — 녹음을 새로 하면 풀린다
+  const [shortOk, setShortOk] = useState(false);
   const [showUrlForm, setShowUrlForm] = useState(false);
 
   // 소식 폼
@@ -706,10 +708,23 @@ export default function AdminScreen() {
         : `${vSermonDate} 설교 듣기 주소를 지웠습니다. 다시 "준비 중"으로 안내됩니다.`,
     );
 
+  /** 새벽설교는 보통 30~40분이다. 이보다 턱없이 짧으면 올리기 전에 묻는다 */
+  const SHORT_RECORDING_SEC = 5 * 60;
+
   const uploadRecording = () =>
     submit(async () => {
       const date = (vSermonDate || today()).trim();
       if (!rec.blob) throw new Error('먼저 녹음을 해주세요.');
+      // 2026-12-04 새벽설교가 6초짜리로 올라가 그대로 교인들에게 나갔다.
+      // 녹음이 중간에 끊겼는데 모르고 올리신 것이라, 올리기 전에 한 번 묻는다.
+      if (rec.seconds > 0 && rec.seconds < SHORT_RECORDING_SEC && !shortOk) {
+        setShortOk(true);
+        throw new Error(
+          `녹음이 ${mmss(rec.seconds)}밖에 안 됩니다. 중간에 끊긴 게 아닌지 들어 보시고, ` +
+            `그래도 올리시려면 "설교 녹음 올리기"를 한 번 더 눌러 주세요.`,
+        );
+      }
+      setShortOk(false);
       setUpPct(0);
       try {
         await uploadSermonAudio(date, rec.blob, rec.ext, setUpPct, coverBlobRef.current);
