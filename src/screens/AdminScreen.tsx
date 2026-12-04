@@ -295,6 +295,9 @@ export default function AdminScreen() {
   const [upPct, setUpPct] = useState(0);
   // 짧은 녹음을 한 번 경고한 뒤 다시 누르면 올린다 — 녹음을 새로 하면 풀린다
   const [shortOk, setShortOk] = useState(false);
+  // "녹음 정지"를 눌렀을 때 바로 멈추지 않고 한 번 묻는다 — 실수로 눌러
+  // 새벽설교가 6초만 녹음된 적이 있다(2026-12-04).
+  const [askStop, setAskStop] = useState(false);
   const [showUrlForm, setShowUrlForm] = useState(false);
 
   // 소식 폼
@@ -1494,15 +1497,48 @@ export default function AdminScreen() {
                 )}
                 <Text style={styles.recTime}>{mmss(rec.seconds)}</Text>
                 {!!rec.error && <Text style={styles.recError}>{rec.error}</Text>}
+                {/* 정지를 누르면 바로 멈추지 않고 한 번 묻는다 */}
+                {rec.recording && askStop && (
+                  <View style={styles.recConfirm}>
+                    <Text style={styles.recConfirmText}>
+                      지금까지 {mmss(rec.seconds)} 녹음했습니다. 정말 멈출까요?
+                    </Text>
+                    <View style={styles.recRow}>
+                      <Pressable
+                        style={[styles.primaryBtn, styles.recBtn]}
+                        onPress={() => {
+                          setAskStop(false);
+                          rec.stop();
+                        }}
+                      >
+                        <Text style={styles.primaryBtnText}>멈춥니다</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[styles.ghostBtn, styles.recBtn]}
+                        onPress={() => setAskStop(false)}
+                      >
+                        <Text style={styles.ghostBtnText}>계속 녹음</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
                 <View style={styles.recRow}>
                   {rec.recording ? (
-                    <Pressable style={[styles.primaryBtn, styles.recBtn]} onPress={rec.stop}>
+                    <Pressable
+                      style={[styles.primaryBtn, styles.recBtn, askStop && { opacity: 0.5 }]}
+                      disabled={askStop}
+                      onPress={() => setAskStop(true)}
+                    >
                       <Text style={styles.primaryBtnText}>■ 녹음 정지</Text>
                     </Pressable>
                   ) : (
                     <Pressable
                       style={[styles.primaryBtn, styles.recBtn, busy && { opacity: 0.6 }]}
-                      onPress={rec.start}
+                      onPress={() => {
+                        setAskStop(false);
+                        setShortOk(false);
+                        rec.start();
+                      }}
                       disabled={busy}
                     >
                       <Text style={styles.primaryBtnText}>● 녹음 시작</Text>
@@ -2164,6 +2200,19 @@ const styles = StyleSheet.create({
     color: colors.primary,
     textAlign: 'center',
     marginBottom: 8,
+  },
+  recConfirm: {
+    backgroundColor: colors.tagBlueBg,
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+    marginBottom: 10,
+  },
+  recConfirmText: {
+    fontFamily: font.bold,
+    fontSize: 14,
+    color: colors.primary,
+    textAlign: 'center',
   },
   recError: { fontFamily: font.medium, fontSize: 12.5, color: colors.heartActive, marginBottom: 8 },
   failBox: {
