@@ -1555,11 +1555,26 @@ export default function AdminScreen() {
                     </Pressable>
                     {showDndHelp && (
                       <Text style={styles.recHelpText}>
-                        아이폰 설정 → 집중 모드 → 방해 금지 모드{'\n'}
-                        · 「일정 추가」로 화~토 오전 5:30~7:00을 걸어 두면 매일 저절로
-                        켜집니다{'\n'}
-                        · 같은 화면의 「사람」에서 <Text style={styles.recHelpBold}>반복 전화
-                        허용을 꼭 끄세요</Text> — 안 끄면 3분 안에 두 번 걸릴 때 벨이 울립니다
+                        {/* 영어로 된 폰도 그대로 따라오실 수 있게 메뉴 이름을 같이 적는다 */}
+                        <Text style={styles.recHelpBold}>아이폰 설정에서</Text>{'\n'}
+                        설정 → 집중 모드 → 방해 금지 모드{'\n'}
+                        <Text style={styles.recHelpEn}>
+                          Settings → Focus → Do Not Disturb
+                        </Text>
+                        {'\n\n'}
+                        <Text style={styles.recHelpBold}>1) 시간 일정 걸기</Text>{'\n'}
+                        「일정 추가」 → 시간 → 오전 5:30~7:00, 화~토{'\n'}
+                        <Text style={styles.recHelpEn}>
+                          Add Schedule → Time → 5:30–7:00 AM, Tue–Sat
+                        </Text>
+                        {'\n\n'}
+                        <Text style={styles.recHelpBold}>2) 반복 전화 허용 끄기 (꼭)</Text>{'\n'}
+                        같은 화면의 「사람」 → 맨 아래 「반복 전화 허용」 끄기{'\n'}
+                        <Text style={styles.recHelpEn}>
+                          People → Allow Repeated Calls → OFF
+                        </Text>
+                        {'\n'}
+                        안 끄면 3분 안에 두 번 걸릴 때 벨이 울려 녹음이 끊깁니다.
                       </Text>
                     )}
                     <View style={styles.recRow}>
@@ -2318,6 +2333,8 @@ const styles = StyleSheet.create({
   recHelpLink: { fontFamily: font.bold, fontSize: 12, color: colors.primary },
   recHelpText: { fontFamily: font.regular, fontSize: 12, color: colors.muted, lineHeight: 19 },
   recHelpBold: { fontFamily: font.bold, color: colors.body },
+  // 영어로 된 폰을 쓰시는 분을 위한 메뉴 이름 — 한 줄 아래에 연하게
+  recHelpEn: { fontFamily: font.regular, fontSize: 12, color: colors.muted3 },
   recInterrupted: {
     fontFamily: font.bold,
     fontSize: 13,
