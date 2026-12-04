@@ -304,6 +304,24 @@ export default function AdminScreen() {
   const [okDnd, setOkDnd] = useState(false);
   const [okAwake, setOkAwake] = useState(false);
   const [showDndHelp, setShowDndHelp] = useState(false);
+  // 매번 물으면 번거로우니 한 번 확인하면 일주일은 묻지 않는다(기기별로 기억).
+  const DND_ACK_KEY = 'tvpc.recDndAck';
+  const DND_ACK_DAYS = 7;
+  const dndAckAt = (): number => {
+    try {
+      return Number(window.localStorage?.getItem(DND_ACK_KEY) ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  const dndAckFresh = () => Date.now() - dndAckAt() < DND_ACK_DAYS * 86400e3;
+  const rememberDndAck = () => {
+    try {
+      window.localStorage?.setItem(DND_ACK_KEY, String(Date.now()));
+    } catch {
+      /* 저장 못 해도 다음에 한 번 더 물을 뿐이다 */
+    }
+  };
   const [showUrlForm, setShowUrlForm] = useState(false);
 
   // 소식 폼
@@ -1514,7 +1532,10 @@ export default function AdminScreen() {
                     (전화가 오면 녹음이 끊긴다) 시작 전에 한 번 짚어 드린다. */}
                 {!rec.recording && askStart && (
                   <View style={styles.recConfirm}>
-                    <Text style={styles.recConfirmText}>녹음을 시작하기 전에</Text>
+                    <Text style={styles.recConfirmText}>
+                      녹음을 시작하기 전에{'\n'}
+                      <Text style={styles.recConfirmSub}>(일주일에 한 번만 묻습니다)</Text>
+                    </Text>
                     <Pressable style={styles.recCheckRow} onPress={() => setOkDnd(!okDnd)}>
                       <Text style={styles.recCheckBox}>{okDnd ? '☑' : '☐'}</Text>
                       <Text style={styles.recCheckLabel}>
@@ -1550,6 +1571,7 @@ export default function AdminScreen() {
                         ]}
                         disabled={!(okDnd && (rec.keepsAwake || okAwake))}
                         onPress={() => {
+                          rememberDndAck();
                           setAskStart(false);
                           rec.start();
                         }}
@@ -1564,6 +1586,19 @@ export default function AdminScreen() {
                       </Pressable>
                     </View>
                   </View>
+                )}
+
+                {/* 일주일 안에 확인했으면 안 묻는다 — 다시 보고 싶을 때를 위해 */}
+                {!rec.recording && !askStart && dndAckFresh() && (
+                  <Pressable
+                    onPress={() => {
+                      setOkDnd(false);
+                      setOkAwake(false);
+                      setAskStart(true);
+                    }}
+                  >
+                    <Text style={styles.recHelpLink}>방해금지 확인 다시 보기 ›</Text>
+                  </Pressable>
                 )}
 
                 {/* 정지를 누르면 바로 멈추지 않고 한 번 묻는다 */}
@@ -1606,6 +1641,10 @@ export default function AdminScreen() {
                       onPress={() => {
                         setAskStop(false);
                         setShortOk(false);
+                        if (dndAckFresh()) {
+                          rec.start();
+                          return;
+                        }
                         setOkDnd(false);
                         setOkAwake(false);
                         setAskStart(true);
@@ -2272,6 +2311,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
   },
+  recConfirmSub: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
   recCheckRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   recCheckBox: { fontFamily: font.bold, fontSize: 16, color: colors.primary, lineHeight: 20 },
   recCheckLabel: { flex: 1, fontFamily: font.regular, fontSize: 13, color: colors.body, lineHeight: 20 },
