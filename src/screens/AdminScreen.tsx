@@ -1496,6 +1496,13 @@ export default function AdminScreen() {
                   </Text>
                 )}
                 <Text style={styles.recTime}>{mmss(rec.seconds)}</Text>
+                {/* 전화 등으로 마이크가 끊긴 동안 — 녹음은 무음으로 이어진다 */}
+                {rec.interrupted && (
+                  <Text style={styles.recInterrupted}>
+                    ● 마이크가 끊겼습니다 — 다시 잡는 중입니다{'\n'}
+                    통화가 끝나면 저절로 이어집니다. 멈추지 마세요.
+                  </Text>
+                )}
                 {!!rec.error && <Text style={styles.recError}>{rec.error}</Text>}
                 {/* 정지를 누르면 바로 멈추지 않고 한 번 묻는다 */}
                 {rec.recording && askStop && (
@@ -2200,6 +2207,16 @@ const styles = StyleSheet.create({
     color: colors.primary,
     textAlign: 'center',
     marginBottom: 8,
+  },
+  recInterrupted: {
+    fontFamily: font.bold,
+    fontSize: 13,
+    color: '#B3261E',
+    backgroundColor: '#FDECEA',
+    borderRadius: 10,
+    padding: 10,
+    textAlign: 'center',
+    marginBottom: 10,
   },
   recConfirm: {
     backgroundColor: colors.tagBlueBg,

@@ -57,10 +57,31 @@ function pickFormat(): { mime: string; ext: string } | null {
 
 /** 담기 전에 소리를 키우는 처리 — 정지할 때 닫아야 해서 따로 들고 있는다 */
 let boostCtx: AudioContext | null = null;
+/** 소리 키우기 사슬의 입구 — 전화로 마이크가 끊긴 뒤 새 마이크를 여기에 다시 잇는다 */
+let boostEntry: AudioNode | null = null;
 
 function closeBoost() {
   boostCtx?.close().catch(() => {});
   boostCtx = null;
+  boostEntry = null;
+}
+
+/**
+ * 끊겼던 마이크를 소리 사슬에 다시 잇는다.
+ *
+ * 녹음은 마이크가 아니라 "소리 키우기"가 내보내는 줄을 담고 있어서,
+ * 전화가 와서 마이크가 끊겨도 녹음 자체는 계속 돌아간다(그동안은 무음).
+ * 전화가 끝나면 새 마이크를 여기에 이어 붙이면 그대로 이어서 녹음된다.
+ */
+function reattachMic(stream: MediaStream): boolean {
+  if (!boostCtx || !boostEntry) return false;
+  try {
+    boostCtx.createMediaStreamSource(stream).connect(boostEntry);
+    void boostCtx.resume?.().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -113,6 +134,7 @@ function boostStream(stream: MediaStream): MediaStream {
     limiter.connect(merger, 0, 0);
     limiter.connect(merger, 0, 1);
     merger.connect(dest);
+    boostEntry = comp;
     return dest.stream;
   } catch {
     closeBoost();
@@ -132,6 +154,8 @@ export function useSermonRecorder() {
   const [playing, setPlaying] = useState(false);
   // 화면 잠김 막기가 되는 기기인지 — 안 되면 "자동 잠금을 꺼 달라"고 알려야 한다
   const [keepsAwake, setKeepsAwake] = useState(true);
+  /** 전화 등으로 마이크가 끊긴 상태 — 다시 잡으면 저절로 풀린다 */
+  const [interrupted, setInterrupted] = useState(false);
 
   const recRef = useRef<MediaRecorder | null>(null);
   /** 마이크 스트림 — 녹음용 스트림과 따로 멈춰야 한다 */
@@ -144,6 +168,12 @@ export function useSermonRecorder() {
   const wakeRef = useRef<{ release?: () => Promise<void> } | null>(null);
   // 사용자가 직접 멈춘 것인지 — 아니면 화면 잠김 등으로 중간에 끊긴 것이다
   const manualStopRef = useRef(false);
+  /** 전화 등으로 마이크가 끊겨 다시 잡는 중 — 그동안 녹음은 무음으로 계속된다 */
+  const retryRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopRetry = useCallback(() => {
+    if (retryRef.current) clearInterval(retryRef.current);
+    retryRef.current = null;
+  }, []);
 
   useEffect(() => {
     setSupported(
@@ -226,6 +256,41 @@ export function useSermonRecorder() {
         },
       });
       micRef.current = stream;
+      /**
+       * 전화가 오면 iOS가 마이크를 가져가 트랙이 끝난다. 녹음은 "소리 키우기"가
+       * 내보내는 줄을 담고 있어 그동안 무음으로 계속 돌아간다 — 전화가 끝나면
+       * 새 마이크를 이어 붙여 그대로 녹음이 이어지게 한다.
+       * (2026-12-04 새벽설교가 전화 때문에 6초에서 끊겼다.)
+       */
+      const watchMic = (ms: MediaStream) => {
+        ms.getAudioTracks().forEach((t) => {
+          t.onended = () => {
+            if (manualStopRef.current || retryRef.current) return;
+            setInterrupted(true);
+            setError('전화 등으로 마이크가 끊겼습니다 — 다시 잡는 중입니다. 녹음은 이어집니다.');
+            retryRef.current = setInterval(async () => {
+              try {
+                const next = await navigator.mediaDevices.getUserMedia({
+                  audio: { echoCancellation: false, noiseSuppression: false, sampleRate: 48000 },
+                });
+                if (!reattachMic(next)) {
+                  next.getTracks().forEach((x) => x.stop());
+                  return;
+                }
+                micRef.current?.getTracks().forEach((x) => x.stop());
+                micRef.current = next;
+                watchMic(next);
+                stopRetry();
+                setInterrupted(false);
+                setError('마이크가 다시 잡혔습니다 — 녹음이 이어지고 있습니다.');
+              } catch {
+                /* 아직 전화 중 — 다음 차례에 다시 해 본다 */
+              }
+            }, 2000);
+          };
+        });
+      };
+      watchMic(stream);
       // 담기 전에 소리를 키운다 — 큰 소리는 살짝 눌러 두고(컴프레서) 전체를
       // 올린다(게인). 안 되는 브라우저에서는 마이크 소리를 그대로 담는다.
       const recStream = boostStream(stream);
@@ -243,6 +308,8 @@ export function useSermonRecorder() {
         setError('녹음이 중간에 끊겼습니다. 지금까지 녹음된 부분은 남아 있습니다.');
       };
       rec.onstop = () => {
+        stopRetry();
+        setInterrupted(false);
         // 마이크와 소리 키우기를 모두 정리한다 — 녹음용 스트림만 멈추면
         // 마이크가 켜진 채로 남아 폰 위쪽에 녹음 표시가 계속 뜬다.
         stream.getTracks().forEach((t) => t.stop());
@@ -335,6 +402,7 @@ export function useSermonRecorder() {
   }, []);
 
   return {
+    interrupted,
     supported,
     recording,
     seconds,
