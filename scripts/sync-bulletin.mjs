@@ -2041,7 +2041,12 @@ function extractOrderAndSermon(lines) {
       // 상태(restRaw)로 판단한다 — 위에서 뗀 ¶이 바로 그 경계이기 때문이다.
       const afterPillar = restRaw.replace(/^(?:¶\s*)+/, '');
       const afterCols = tCols.slice((restRaw.match(/^(?:¶\s*)+/)?.[0].match(/¶/g) ?? []).length);
-      const pillarLabel = afterPillar !== restRaw ? matchOrderLabel(afterPillar) : null;
+      // ¶ 뒤 항목 앞에 "✻"(일어서기 표시)가 붙어 오기도 한다 — 떼고 봐야
+      // 이름을 알아본다. 2026-12-06 주보의 "파송 ¶ ✻ 결단의찬양"에서
+      // 결단의 찬양을 못 알아봐 항목이 통째로 사라졌다.
+      const afterStar = /^[✻*]\s*/.test(afterPillar);
+      const afterBody = afterPillar.replace(/^[✻*]\s*/, '');
+      const pillarLabel = afterPillar !== restRaw ? matchOrderLabel(afterBody) : null;
       // 부제("세상으로" 등)가 옆 항목("축복과 파송")과 ¶로 한 줄에 붙어 나오면
       // 부제만 버리고 그 항목은 살린다.
       if (DECORATIVE_SUBTITLES.has(label)) {
@@ -2049,10 +2054,10 @@ function extractOrderAndSermon(lines) {
           raw.push({
             name: pillarLabel,
             detailLines: [
-              ...(star ? ['*'] : []),
-              afterPillar.slice(labelLen(afterPillar, pillarLabel)).replace(/^[\s.]+/, ''),
+              ...(star || afterStar ? ['*'] : []),
+              afterBody.slice(labelLen(afterBody, pillarLabel)).replace(/^[\s.]+/, ''),
             ],
-            detailCols: [...(star ? [[]] : []), afterCols],
+            detailCols: [...(star || afterStar ? [[]] : []), afterCols],
           });
         } else if (afterPillar.trim() && raw.length) {
           // ¶ 뒤가 라벨이 아니면 바로 앞 항목의 내용이다 — 부제만 버리고
@@ -2083,8 +2088,11 @@ function extractOrderAndSermon(lines) {
         if (subLabel) {
           raw.push({
             name: subLabel,
-            detailLines: [afterPillar.slice(labelLen(afterPillar, subLabel)).replace(/^[\s.]+/, '')],
-            detailCols: [afterCols],
+            detailLines: [
+              ...(afterStar ? ['*'] : []),
+              afterBody.slice(labelLen(afterBody, subLabel)).replace(/^[\s.]+/, ''),
+            ],
+            detailCols: [...(afterStar ? [[]] : []), afterCols],
           });
         }
         continue;
@@ -2099,8 +2107,11 @@ function extractOrderAndSermon(lines) {
         });
         raw.push({
           name: subLabel,
-          detailLines: [afterPillar.slice(labelLen(afterPillar, subLabel)).replace(/^[\s.]+/, '')],
-          detailCols: [afterCols],
+          detailLines: [
+            ...(afterStar ? ['*'] : []),
+            afterBody.slice(labelLen(afterBody, subLabel)).replace(/^[\s.]+/, ''),
+          ],
+          detailCols: [...(afterStar ? [[]] : []), afterCols],
         });
       } else {
         raw.push({
