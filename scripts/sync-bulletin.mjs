@@ -700,6 +700,16 @@ function normBookName(s) {
   return s.replace(/\s/g, '').replace(/1서/, '일서').replace(/2서/, '이서').replace(/3서/, '삼서');
 }
 
+/**
+ * 주보에서 쓰는 줄임 표기 → 개역개정 책 이름.
+ * '애가'는 한 글자 차이로 '아가'·'미가'와 헷갈리기 때문에(둘 다 후보가 되어
+ * 포기한다) 여기에 못 박아 둔다.
+ */
+const BOOK_ALIAS = {
+  애가: '예레미야애가',
+  아가서: '아가',
+};
+
 /** 길이가 같은 두 이름에서 서로 다른 글자 수(다르면 Infinity) */
 function bookNameDiff(a, b) {
   if (a.length !== b.length) return Infinity;
@@ -725,8 +735,29 @@ function findBookIn(bible, name) {
   const target = normBookName(name);
   const exact = keys.find((k) => normBookName(k) === target);
   if (exact) return exact;
+  if (BOOK_ALIAS[target] && bible[BOOK_ALIAS[target]]) return BOOK_ALIAS[target];
   const near = keys.filter((k) => bookNameDiff(normBookName(k), target) === 1);
   return near.length === 1 ? near[0] : null;
+}
+
+/**
+ * 띄어 쓴 책 이름("예레미야 애가 4장")에서 진짜 책 이름만 골라낸다.
+ *
+ * 주보는 "화(8일): 예레미야 애가 4장"처럼 책 이름 안에 띄어쓰기를 넣는다.
+ * 예전 읽기 규칙은 한글 덩어리 하나만 책 이름으로 봐서 "애가"만 집었고,
+ * 성경에 그런 이름이 없어 2026-12-08·09 새벽예배 말씀이 등록되지 않았다.
+ * 이제는 두 낱말까지 함께 집어 오고, 여기서 앞에서부터 하나씩 떼어 보며
+ * 성경에 있는 이름을 찾는다 — "새벽예배 이사야"처럼 앞 낱말이 섞여 들어와도
+ * "이사야"로 바로잡힌다. 끝내 못 찾으면 마지막 낱말을 돌려준다(기록용).
+ */
+function resolveBookName(raw, findBook) {
+  const parts = String(raw).trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return String(raw).trim();
+  for (let i = 0; i < parts.length; i++) {
+    const cand = parts.slice(i).join(' ');
+    if (findBook(cand)) return cand;
+  }
+  return parts[parts.length - 1];
 }
 
 /**
@@ -790,14 +821,15 @@ async function syncSundayReading() {
   const cleaned = hay.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
   const m = cleaned.match(
     // 책 이름은 "요한1서"처럼 숫자가 낀 경우도 허용
-    /([가-힣]+(?:\d[가-힣]+)?)\s*(\d{1,3})\s*(?::|장)\s*(\d{1,3})(?:\s*절)?(?:\s*[-–~]\s*(?:(\d{1,3})\s*(?::|장)\s*)?(\d{1,3})(?:\s*절)?)?/,
+    /([가-힣]+(?:\d[가-힣]+)?(?:\s+[가-힣]+(?:\d[가-힣]+)?)?)\s*(\d{1,3})\s*(?::|장)\s*(\d{1,3})(?:\s*절)?(?:\s*[-–~]\s*(?:(\d{1,3})\s*(?::|장)\s*)?(\d{1,3})(?:\s*절)?)?/,
   );
   if (!m) {
     console.log(`[말씀] 성경봉독 본문을 인식하지 못했습니다: "${cleaned.trim().slice(0, 60)}"`);
     return;
   }
   const bible = await loadBible();
-  const bookName = findBookIn(bible, m[1]);
+  // "예레미야 애가 4:1"처럼 띄어 쓴 책 이름도 읽는다
+  const bookName = findBookIn(bible, resolveBookName(m[1], (n) => findBookIn(bible, n)));
   if (!bookName) {
     console.log(`[말씀] 성경봉독 책 이름을 인식하지 못했습니다: "${m[1]}"`);
     return;
@@ -934,16 +966,20 @@ async function syncDawnVerses() {
       // 다음 줄로 넘어가 찍힌다(2026-09-06 주보의 토요일이 그랬다 — 그날만
       // 본문이 비어 '생명의 삶'으로 넘어갔다). 다음 줄에 다른 요일이
       // 없을 때만 이어진 것으로 보고 함께 읽는다.
+      // 책 이름이 띄어 쓰인 표기("예레미야 애가 4장")까지 읽도록 두 낱말을
+      // 집어 오고, 진짜 책 이름은 resolveBookName 이 골라낸다.
+      const BOOK_CH =
+        /([가-힣]+(?:\d[가-힣]+)?(?:\s+[가-힣]+(?:\d[가-힣]+)?)?)\s*(\d{1,3})\s*장/;
       let rest = lines[i].slice(m.index + m[0].length);
-      let bm = rest.match(/([가-힣]+)\s*(\d{1,3})\s*장/);
+      let bm = rest.match(BOOK_CH);
       for (let j = i + 1; !bm && j <= i + 2 && j < lines.length; j++) {
         if (DAY_TOKEN.test(lines[j])) break;
         DAY_TOKEN.lastIndex = 0;
         rest = lines[j];
-        bm = rest.match(/([가-힣]+)\s*(\d{1,3})\s*장/);
+        bm = rest.match(BOOK_CH);
       }
       DAY_TOKEN.lastIndex = 0;
-      if (bm) passages.push({ book: bm[1], chapter: Number(bm[2]), col });
+      if (bm) passages.push({ book: resolveBookName(bm[1], findBook), chapter: Number(bm[2]), col });
       // 본문이 아니라 "안식 주간"처럼 쉰다는 표시일 수 있다 — 그 줄 나머지를 적어 둔다
       days[days.length - 1].note = lines[i]
         .slice(m.index + m[0].length)
@@ -977,10 +1013,13 @@ async function syncDawnVerses() {
     //
     // '생명의 삶'도 빠짐없이 모아야 한다 — 그 칸을 건너뛰면 그 뒤 본문들이
     // 한 칸씩 앞으로 당겨져 요일과 어긋난다.
-    const CELL = /([가-힣]+(?:\d[가-힣]+)?)\s*(\d{1,3})\s*(?:장|:\s*\d)|생명의\s*삶/g;
+    const CELL =
+      /([가-힣]+(?:\d[가-힣]+)?(?:\s+[가-힣]+(?:\d[가-힣]+)?)?)\s*(\d{1,3})\s*(?:장|:\s*\d)|생명의\s*삶/g;
     for (let i = dayLine + 1; i <= Math.min(dayLine + 6, lines.length - 1); i++) {
       for (const m of lines[i].matchAll(CELL)) {
-        passages.push(m[1] ? { book: m[1], chapter: Number(m[2]) } : { qt: true });
+        passages.push(
+          m[1] ? { book: resolveBookName(m[1], findBook), chapter: Number(m[2]) } : { qt: true },
+        );
       }
       if (passages.length) break;
     }
@@ -1355,11 +1394,29 @@ async function writeStatus(changed, note) {
 async function notifyVerseFailures() {
   if (verseFailures.length === 0) {
     // 지난번 실패 기록이 남아 관리자 화면에 계속 경고가 뜨지 않도록 지운다
-    await writeStatusField({ verseFailures: [], verseFailedAt: null });
+    await writeStatusField({ verseFailures: [], verseFailedAt: null, verseFailedNotified: [] });
     return;
   }
   const lines = verseFailures.join(', ');
-  await writeStatusField({ verseFailures, verseFailedAt: FieldValue.serverTimestamp() });
+  // 같은 실패를 매번 다시 알리지 않는다 — 주보는 하루에도 여러 번 다시 읽히고,
+  // 그때마다 똑같은 알림이 쌓였다(2026-12-05·06에 같은 알림이 세 번 왔다).
+  // 관리자 화면 경고는 그대로 두고, 밀어주는 알림만 내용이 바뀔 때 보낸다.
+  let already = null;
+  try {
+    already = (await db.doc('syncStatus/bulletin').get()).data()?.verseFailedNotified ?? null;
+  } catch {
+    already = null;
+  }
+  const same = Array.isArray(already) && already.join(', ') === lines;
+  await writeStatusField({
+    verseFailures,
+    verseFailedAt: FieldValue.serverTimestamp(),
+    verseFailedNotified: verseFailures,
+  });
+  if (same) {
+    console.log(`  · 같은 실패를 이미 알렸습니다 — 알림은 보내지 않습니다: ${lines}`);
+    return;
+  }
   await notifyAdmins({
     what: '등록 실패',
     title: '⚠️ 말씀 등록 실패',
