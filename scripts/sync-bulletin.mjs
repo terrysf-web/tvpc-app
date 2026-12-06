@@ -32,6 +32,16 @@ const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 initializeApp({ credential: cert(sa) });
 const db = getFirestore();
 
+/**
+ * 주보에서 쓰는 줄임 표기 → 개역개정 책 이름.
+ * '애가'는 한 글자 차이로 '아가'·'미가'와 헷갈리기 때문에(둘 다 후보가 되어
+ * 포기한다) 여기에 못 박아 둔다.
+ */
+const BOOK_ALIAS = {
+  애가: '예레미야애가',
+  아가서: '아가',
+};
+
 const ORIGIN = 'https://tvpc.church';
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
@@ -699,16 +709,6 @@ async function loadBible() {
 function normBookName(s) {
   return s.replace(/\s/g, '').replace(/1서/, '일서').replace(/2서/, '이서').replace(/3서/, '삼서');
 }
-
-/**
- * 주보에서 쓰는 줄임 표기 → 개역개정 책 이름.
- * '애가'는 한 글자 차이로 '아가'·'미가'와 헷갈리기 때문에(둘 다 후보가 되어
- * 포기한다) 여기에 못 박아 둔다.
- */
-const BOOK_ALIAS = {
-  애가: '예레미야애가',
-  아가서: '아가',
-};
 
 /** 길이가 같은 두 이름에서 서로 다른 글자 수(다르면 Infinity) */
 function bookNameDiff(a, b) {
