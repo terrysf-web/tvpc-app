@@ -2054,6 +2054,14 @@ function extractOrderAndSermon(lines) {
             ],
             detailCols: [...(star ? [[]] : []), afterCols],
           });
+        } else if (afterPillar.trim() && raw.length) {
+          // ¶ 뒤가 라벨이 아니면 바로 앞 항목의 내용이다 — 부제만 버리고
+          // 그 글은 앞 항목에 붙인다.
+          // 2026-12-06 주보의 "세상으로 ¶ [주의 사랑을 주의 선하심을 /
+          // 에벤에셀 하나님]"에서 결단의 찬양 곡 제목이 통째로 사라졌다.
+          const prev = raw[raw.length - 1];
+          prev.detailLines.push(afterPillar.trim());
+          prev.detailCols.push(afterCols);
         }
         continue;
       }
