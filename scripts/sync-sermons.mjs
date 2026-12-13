@@ -396,13 +396,16 @@ function parseVideo(rawTitle, published, videoId = '') {
  * 대괄호 안 곡 제목만 모은다. 성경 참조(장:절)는 뺀다.
  */
 async function loadBulletinSongs() {
-  const SONG_ITEM = /찬송|찬양|헌금|송영|특송|경배와\s*기도|결단/;
+  // 칸 이름만 보면 놓친다 — 특송은 "봉헌" 칸 안에 "특송[거룩하신하나님]김주미집사"
+  // 처럼 들어앉아 있다(2026-12-06 주보). 그 바람에 그 주 특송 영상이 설교 탭에
+  // 올라갔다. 칸 이름과 칸 내용 둘 중 하나만 걸려도 곡으로 본다.
+  const SONG_ITEM = /찬송|찬양|헌금|봉헌|송영|특송|경배와\s*기도|결단/;
   const out = new Set();
   const snap = await db.collection('bulletins').get();
   for (const d of snap.docs) {
     for (const item of d.get('order') ?? []) {
-      if (!SONG_ITEM.test(String(item?.name ?? ''))) continue;
       const text = [item.shared, item.service1, item.service2].filter(Boolean).join('\n');
+      if (!SONG_ITEM.test(String(item?.name ?? '')) && !SONG_ITEM.test(text)) continue;
       for (const m of text.matchAll(/\[([^\]]+)\]/g)) {
         const t = m[1].replace(/\s+/g, '');
         // 성경 참조(하박국3:17-19)와 너무 짧은 조각은 뺀다
