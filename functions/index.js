@@ -8,7 +8,7 @@
  * 쓰므로 두 경로가 겹쳐도 알림은 한 번만 나간다.
  */
 import { initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -569,6 +569,63 @@ const githubPat = defineSecret('GITHUB_PAT');
 const BULLETIN_REPO = 'terrysf-web/tvpc-app';
 const BULLETIN_BRANCH = 'claude/react-native-firebase-app-e0vg1r';
 
+/**
+ * 예약 실행이 살아 있는지 Firestore에 남긴다 — syncStatus/scheduler.
+ *
+ * 2026-12-13 주일에 주보가 안 올라왔다. 예약 호출이 한 번도 없었는데,
+ * 함수가 조용히 실패한 건지 Cloud Scheduler 자체가 안 돈 건지 알 길이
+ * 없었다(기록이 구글 클라우드 안에만 남는다). 그 둘을 가릴 수 있게
+ * 돌 때마다 흔적을 남긴다 — 관리자 화면에서 바로 보인다.
+ */
+async function markScheduler(fields) {
+  try {
+    await getFirestore()
+      .doc('syncStatus/scheduler')
+      .set({ ...fields, at: FieldValue.serverTimestamp() }, { merge: true });
+  } catch (e) {
+    console.log(`예약 실행 기록 실패(무해): ${e.message}`);
+  }
+}
+
+/**
+ * 깃허브 토큰이 아직 살아 있는지 본다(한 시간에 한 번).
+ * 토큰은 보통 90일이면 만료되는데, 만료되면 예약 호출이 전부 조용히
+ * 실패하고 주보가 안 올라온다 — 그때 가서 사람이 찾아내는 대신 미리 안다.
+ */
+async function checkGithubToken() {
+  const db = getFirestore();
+  const snap = await db.doc('syncStatus/scheduler').get();
+  const last = snap.get('tokenCheckedAt')?.toMillis?.() ?? 0;
+  if (Date.now() - last < 60 * 60 * 1000) return;
+  let ok = false;
+  let why = '';
+  try {
+    const res = await fetch(`https://api.github.com/repos/${BULLETIN_REPO}`, {
+      headers: {
+        Authorization: `Bearer ${githubPat.value()}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'tvpc-app-cloud-scheduler',
+      },
+    });
+    ok = res.ok;
+    if (!ok) why = `HTTP ${res.status}`;
+  } catch (e) {
+    why = e.message;
+  }
+  await db
+    .doc('syncStatus/scheduler')
+    .set(
+      {
+        tokenOk: ok,
+        tokenError: ok ? null : why,
+        tokenCheckedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    )
+    .catch(() => {});
+  console.log(ok ? '깃허브 토큰 확인: 정상' : `깃허브 토큰 확인: 실패 — ${why}`);
+}
+
 /** 깃허브 워크플로 "지금 실행해" 신호 보내기 */
 async function dispatchWorkflow(file, label) {
   const res = await fetch(
@@ -587,8 +644,10 @@ async function dispatchWorkflow(file, label) {
   );
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    await markScheduler({ lastError: `${label}: HTTP ${res.status} ${text}`.slice(0, 300) });
     throw new Error(`깃허브 워크플로 트리거 실패(${label}): HTTP ${res.status} ${text}`);
   }
+  await markScheduler({ lastDispatch: label, lastError: null });
   console.log(`${label} 워크플로 트리거 성공`);
 }
 
@@ -635,6 +694,9 @@ export const triggerBulletinSyncSun = onSchedule(
 export const triggerSendAlert = onSchedule(
   { schedule: '*/5 * * * *', ...BULLETIN_TRIGGER_OPTS },
   async () => {
+    // 5분마다 도는 함수라, 예약 실행이 살아 있는지 여기서 확인해 둔다
+    await markScheduler({ heartbeat: 'triggerSendAlert' });
+    await checkGithubToken().catch((e) => console.log(`토큰 확인 실패(무해): ${e.message}`));
     const stuck = await getFirestore()
       .collection('alerts')
       .where('status', 'in', ['pending', 'sending'])
