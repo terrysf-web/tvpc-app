@@ -51,7 +51,12 @@ const pt = nowPacific();
 const want = thisSunday(pt);
 const doc = await db.doc(`bulletins/${want}`).get();
 
-if (doc.exists) {
+// 지킴이 자체가 잘 도는지 시험할 때 — 주보가 있어도 없는 척한다.
+// (주보 동기화는 여러 번 돌아도 "이미 최신입니다"로 끝나 해가 없다)
+const FORCE_MISSING = process.env.FORCE_MISSING === '1';
+if (FORCE_MISSING) console.log('(시험) 주보가 없는 셈 치고 이어서 돌립니다.');
+
+if (doc.exists && !FORCE_MISSING) {
   console.log(`✓ ${want} 주보가 앱에 들어와 있습니다 (${doc.get('pageCount') ?? '?'}쪽).`);
   setOutput('missing', '0');
   // 지난번 경고가 남아 있으면 지운다

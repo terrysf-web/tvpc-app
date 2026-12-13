@@ -15,6 +15,11 @@ on:
         required: false
         type: boolean
         default: false
+      test_bulletin_watchdog:
+        description: '주보 지킴이 시험 — 주보가 있어도 없는 셈 치고 주보 동기화를 불러 돌림.'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   sync:
@@ -80,6 +85,7 @@ jobs:
         if: env.skip != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE_MISSING: ${{ inputs.test_bulletin_watchdog && '1' || '' }}
         run: node scripts/check-bulletin-fresh.mjs
 
   # 없으면 주보 동기화를 그대로 불러 돌린다
