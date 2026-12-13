@@ -20,6 +20,11 @@ const CHANNEL_HANDLE = process.env.CHANNEL_HANDLE || '@tri-valley';
 // 올리고 내리는 일이 된다.
 const CHURCH_VIDEOS_LIST =
   process.env.CHURCH_VIDEOS_LIST || 'PLbDbHDX38DM3TPI_tDcWtAr8GYkizgbeZ';
+// 교회가 직접 만든 "설교 말씀" 재생목록 — 여기 들어 있으면 설교다.
+// 제목 낱말로 설교·특송을 가리다 보니 특송이 설교 탭에 올라가고 설교가
+// 영상 탭으로 가는 일이 되풀이됐다. 무엇이 설교인지는 교회가 정하는 게
+// 맞으므로, 교회가 고른 목록을 그대로 따른다.
+const SERMON_LIST = process.env.SERMON_LIST || 'PLbDbHDX38DM1Jb724zG1ZaUcLJHpIEmXF';
 /** 저장된 날짜를 믿지 않고 유튜브에서 다시 읽는다(날짜 바로잡기용) */
 const REFRESH_CHURCH_DATES = process.env.REFRESH_CHURCH_DATES === '1';
 const MAX_VIDEOS = Number(process.env.MAX_VIDEOS || 15);
@@ -298,8 +303,12 @@ function parseFeed(xml) {
  */
 /** 주보에서 모은 찬양 곡 제목 — 아래 loadBulletinSongs()가 채운다 */
 let bulletinSongs = new Set();
+/** "설교 말씀" 재생목록에 들어 있는 영상 ID — 아래에서 채운다 */
+let sermonListIds = new Set();
 
-function parseVideo(rawTitle, published) {
+function parseVideo(rawTitle, published, videoId = '') {
+  // 교회가 설교 목록에 넣어 둔 영상은 제목이 어떻든 설교다
+  const inSermonList = Boolean(videoId) && sermonListIds.has(videoId);
   let title = rawTitle.trim();
   let category = 'sermon';
   let date = published.slice(0, 10);
@@ -364,7 +373,7 @@ function parseVideo(rawTitle, published) {
   // 것이라 믿을 만하다.
   // (2026-11-22 "산마다 불이 탄다 고운 단풍에 - 소프라노 박수경"이 낱말에
   //  하나도 안 걸려 설교로 올라갔다. 주보 헌금 칸에 그 곡이 있다.)
-  if (category === 'sermon') {
+  if (category === 'sermon' && !inSermonList) {
     const flat = title.replace(/\s+/g, '');
     for (const song of bulletinSongs) {
       if (flat.includes(song)) {
@@ -373,6 +382,9 @@ function parseVideo(rawTitle, published) {
       }
     }
   }
+
+  // 교회가 고른 설교 목록이 낱말 짐작보다 우선한다
+  if (inSermonList) category = 'sermon';
 
   return { title, category, date, scripture, speaker };
 }
@@ -855,11 +867,109 @@ if (!BACKFILL && videos.length > 0) {
 
 const LABEL = { sermon: '설교', podcast: '팟캐스트', praise: '찬양', etc: '기타' };
 
+/**
+ * "설교 말씀" 재생목록 → 앱 말씀 탭.
+ *
+ * 그동안 설교는 채널 최근 영상(15개)에서 제목 낱말로 가려 뽑았다. 그래서
+ * 특송이 설교로 올라가고("산마다 불이 탄다 - 소프라노 박수경"), 목록에
+ * 없던 지난 설교는 앱에 들어올 길이 없었다. 교회가 직접 만들어 둔
+ * 재생목록을 그대로 읽으면 둘 다 풀린다 — 목록에 넣고 빼는 것이 곧 앱에
+ * 올리고 내리는 일이 된다.
+ *
+ * 최근 영상 목록은 그대로 둔다 — 주일에 올라온 설교가 아직 재생목록에
+ * 들어가기 전이라도 앱에는 바로 보여야 하기 때문이다.
+ */
+async function loadSermonList() {
+  let name = '';
+  let list = [];
+  try {
+    ({ name, videos: list } = await fetchPlaylist(SERMON_LIST));
+  } catch (e) {
+    console.log(`! 설교 재생목록을 읽지 못했습니다(최근 영상만 올립니다): ${e.message}`);
+    return [];
+  }
+  if (!list.length) {
+    console.log(`! 설교 재생목록 "${name || SERMON_LIST}"이 비어 있습니다 — 최근 영상만 올립니다.`);
+    return [];
+  }
+  sermonListIds = new Set(list.map((v) => v.id));
+  console.log(`설교 재생목록 "${name}": ${list.length}개`);
+
+  // 같은 설교가 여러 번 올라간 경우(같은 날·같은 제목) 목록에서 앞선 것 하나만.
+  // 실제로 2025-11-02 "감사하는 인생"이 세 번, 11-09 "감사를 표현하는 믿음"이
+  // 두 번 들어 있다 — 그대로 두면 말씀 탭에 같은 설교가 여러 번 나온다.
+  const keyOf = (v) => {
+    const dm = v.title.match(/^\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*/);
+    const date = dm ? `${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}` : '';
+    // 괄호·대괄호 안(성경 본문 표기)은 주보마다 표기가 달라 빼고 견준다
+    const bare = v.title
+      .replace(/^\[\d{1,2}\/\d{1,2}\/\d{4}\]/, '')
+      .replace(/[[(][^\])]*[\])]/g, ' ')
+      .replace(/\s+/g, '');
+    return `${date}|${bare}`;
+  };
+
+  const out = [];
+  const seenKey = new Map();
+  const noDate = [];
+  const dupes = [];
+  for (const v of list) {
+    const dm = v.title.match(/^\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*/);
+    if (!dm) {
+      noDate.push(v);
+      continue;
+    }
+    const key = keyOf(v);
+    if (seenKey.has(key)) {
+      dupes.push(`${v.title} (앞선 것: ${seenKey.get(key)})`);
+      continue;
+    }
+    seenKey.set(key, v.id);
+    out.push({
+      id: v.id,
+      title: v.title,
+      published: `${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}`,
+    });
+  }
+
+  // 제목에 날짜가 없는 영상은 이미 저장된 날짜를 쓰고, 그것도 없으면
+  // 시청 페이지에서 읽는다(몇 개 안 되므로 그때만 들어간다).
+  for (const v of noDate) {
+    const saved = (await db.doc(`sermons/yt-${v.id}`).get()).get('date');
+    const published = saved || (await fetchUploadDate(v.id));
+    if (!published) {
+      console.log(`  ! 날짜를 알 수 없어 건너뜁니다: ${v.title}`);
+      continue;
+    }
+    out.push({ id: v.id, title: v.title, published });
+  }
+
+  if (dupes.length) {
+    console.log(`  · 같은 설교가 여러 번 들어 있어 ${dupes.length}개 건너뜀:`);
+    for (const t of dupes) console.log(`      – ${t}`);
+  }
+  return out;
+}
+
+// 최근 영상 + 설교 재생목록을 합친다(같은 영상은 한 번만)
+{
+  const fromList = await loadSermonList();
+  const have = new Set(videos.map((v) => v.id));
+  let added = 0;
+  for (const v of fromList) {
+    if (have.has(v.id)) continue;
+    have.add(v.id);
+    videos.push(v);
+    added++;
+  }
+  if (added) console.log(`  → 설교 재생목록에서 ${added}개 추가 (모두 ${videos.length}개)`);
+}
+
 bulletinSongs = await loadBulletinSongs();
 
 let wrote = 0;
 for (const v of videos) {
-  const p = parseVideo(v.title, v.published);
+  const p = parseVideo(v.title, v.published, v.id);
   const service = p.category === 'sermon' ? classify(v.title, p.date) : LABEL[p.category];
   // 팟캐스트는 담임목사님이 아니라 매회 다른 성도가 발표한다 — 이름은
   // 제목 맨 앞 대괄호에서 그대로 읽는다(더 이상 썸네일을 OCR로 읽지 않음).
