@@ -21,3 +21,18 @@ for (const t of d.troubles ?? []) console.log(`  · ${t}`);
 console.log(`  적힌 때 : ${when(d.troubledAt)}`);
 console.log(`  주보날짜: ${d.troublesDate ?? '(안 적혀 있음)'}`);
 console.log(`\n말씀 등록 실패 ${(d.verseFailures ?? []).length}건: ${(d.verseFailures ?? []).join(', ') || '없음'}`);
+
+// 예약 실행(Cloud Scheduler)이 살아 있는지 — 주보가 저절로 안 올라올 때
+// 함수가 실패한 건지, 예약 자체가 안 돈 건지 여기서 가린다.
+const sch = await getFirestore().doc('syncStatus/scheduler').get();
+console.log('\n=== 예약 실행(Cloud Scheduler) ===');
+if (!sch.exists) {
+  console.log('아직 기록이 없습니다 — 예약이 한 번도 돌지 않았거나 배포 직후입니다.');
+} else {
+  const c = sch.data();
+  console.log(`마지막으로 돈 때   : ${when(c.at)} (${c.heartbeat ?? '—'})`);
+  console.log(`깃허브 토큰        : ${c.tokenOk === true ? '정상' : c.tokenOk === false ? `실패 — ${c.tokenError}` : '아직 확인 안 됨'}`);
+  console.log(`토큰 확인한 때     : ${when(c.tokenCheckedAt)}`);
+  console.log(`마지막 깨운 워크플로: ${c.lastDispatch ?? '—'}`);
+  console.log(`마지막 오류        : ${c.lastError ?? '없음'}`);
+}
