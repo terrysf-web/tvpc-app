@@ -47,3 +47,61 @@ jobs:
           TVPC_WEB_PASS: ${{ secrets.TVPC_WEB_PASS }}
           DEBUG_CALENDAR: ${{ inputs.debug_calendar && '1' || '' }}
         run: node scripts/sync-news.mjs
+
+  # ── 주보 지킴이 ─────────────────────────────────────────────────
+  # 주보 동기화는 예약이 두 갈래(구글 Cloud Scheduler, 깃허브 예약)인데
+  # 2026-12-13 주일에 둘 다 조용히 멈춰서 주보가 안 올라왔다. 둘 다 멈춰도
+  # 아무 데도 티가 안 나, 관리자가 앱을 열어 보고서야 알았다.
+  #
+  # 소식 동기화는 깃허브가 그나마 꼬박꼬박 돌려 주므로(실측), 여기에 얹는다.
+  # 이번 주 주보가 앱에 없으면 주보 동기화를 한 번 더 돌리고, 그러고도 없고
+  # 주일 오전이 지났으면 관리자에게 알린다.
+  watch-bulletin:
+    runs-on: ubuntu-latest
+    outputs:
+      missing: ${{ steps.check.outputs.missing }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check secret
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT 시크릿이 없어 건너뜁니다."
+            echo "skip=true" >> "$GITHUB_ENV"
+          fi
+      - name: Install firebase-admin
+        if: env.skip != 'true'
+        run: npm install --no-save firebase-admin @google-cloud/firestore
+      - id: check
+        if: env.skip != 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/check-bulletin-fresh.mjs
+
+  # 없으면 주보 동기화를 그대로 불러 돌린다
+  bulletin-fallback:
+    needs: watch-bulletin
+    if: needs.watch-bulletin.outputs.missing == '1'
+    uses: ./.github/workflows/sync-bulletin.yml
+    secrets: inherit
+
+  # 그러고도 없으면 관리자에게 알린다(주일 오전이 지났을 때만, 한 주에 한 번)
+  bulletin-still-missing:
+    needs: [watch-bulletin, bulletin-fallback]
+    if: always() && needs.watch-bulletin.outputs.missing == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin @google-cloud/firestore
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          NOTIFY: '1'
+        run: node scripts/check-bulletin-fresh.mjs

@@ -28,6 +28,34 @@ on:
     # 그중 하나는 걸린다. 주보 동기화는 여러 번 돌아도 "이미 최신입니다"로
     # 끝나므로 헛돌아도 해가 없다.
     - cron: '0 2,8,14,20 * * *'
+  # 다른 워크플로가 불러 쓸 수 있게 해 둔다 — 소식 동기화에 얹은 "주보 지킴이"가
+  # 이번 주 주보가 없을 때 이걸 그대로 불러 한 번 더 돌린다. 깃허브 토큰으로는
+  # 다른 워크플로를 깨울 수 없어서(스스로 꼬리를 무는 걸 막는 규칙), 이렇게
+  # 불러 쓰는 방식이 유일하게 확실한 길이다.
+  workflow_call:
+    inputs:
+      target_date:
+        required: false
+        type: string
+      target_url:
+        required: false
+        type: string
+      debug_order:
+        required: false
+        type: boolean
+        default: false
+      debug_pptx:
+        required: false
+        type: boolean
+        default: false
+      debug_pdf_info:
+        required: false
+        type: boolean
+        default: false
+      debug_offering:
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       target_date:
