@@ -30,6 +30,45 @@ export async function fetchText(url, attempts = 3) {
 }
 
 /**
+ * 새 형식(lockupViewModel)으로 그려진 영상 한 칸을 읽는다.
+ *
+ * 유튜브가 2026-09에 재생목록 화면을 새 형식으로 바꿨다. 예전 형식
+ * (playlistVideoRenderer)만 보던 자리는 영상이 0개로 나온다 — 찬양팀 쪽
+ * (sync-praise)은 그때 고쳤는데 이 공용 코드는 그대로여서, "설교 말씀"
+ * 재생목록이 비어 있는 것처럼 읽혔다.
+ *
+ * contentId가 11자일 때만 영상으로 본다 — 재생목록(PL…)·채널(UC…) 칸은
+ * 길이가 달라 저절로 걸러진다.
+ */
+function lockupVideo(node) {
+  const lock = node.lockupViewModel;
+  if (!lock || typeof lock !== 'object') return null;
+  const id = lock.contentId;
+  if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id)) return null;
+  if (lock.contentType && !/VIDEO/.test(lock.contentType)) return null;
+  const title = lock.metadata?.lockupMetadataViewModel?.title?.content;
+  return { videoId: id, title: typeof title === 'string' ? title : '' };
+}
+
+/** 재생목록 페이지 HTML에서 새 형식 칸을 직접 긁는다(JSON 읽기가 실패할 때 대비) */
+function lockupsFromHtml(html) {
+  const out = [];
+  for (const chunk of String(html).split('"lockupViewModel"').slice(1)) {
+    const id = chunk.match(/"contentId":"([\w-]{11})"/)?.[1];
+    const raw = chunk.match(/"title":\{"content":"((?:[^"\\]|\\.)*)"/)?.[1];
+    if (!id) continue;
+    let title = raw ?? '';
+    try {
+      title = JSON.parse(`"${raw ?? ''}"`);
+    } catch {
+      /* 제목만 못 읽은 것이니 그대로 둔다 */
+    }
+    out.push({ id, title, seconds: 0 });
+  }
+  return out;
+}
+
+/**
  * 재생목록 전체를 차례대로 읽는다 — 재생목록 페이지는 처음 100개만 담고
  * 나머지는 "더 보기" 토큰으로 이어지므로, 토큰이 끊길 때까지 따라간다.
  * 반환: [{ id, title, seconds }] (재생목록에 놓인 차례 그대로)
@@ -52,12 +91,20 @@ export async function fetchPlaylist(listId) {
       for (const x of node) walk(x);
       return;
     }
-    const v = node.playlistVideoRenderer || node.videoRenderer || node.gridVideoRenderer;
+    const v =
+      node.playlistVideoRenderer ||
+      node.videoRenderer ||
+      node.gridVideoRenderer ||
+      lockupVideo(node);
     if (v?.videoId && !seen.has(v.videoId)) {
       seen.add(v.videoId);
       videos.push({
         id: v.videoId,
-        title: (v.title?.runs || []).map((r) => r.text).join('') || v.title?.simpleText || '',
+        title:
+          (v.title?.runs || []).map((r) => r.text).join('') ||
+          v.title?.simpleText ||
+          (typeof v.title === 'string' ? v.title : '') ||
+          '',
         seconds: Number(v.lengthSeconds || 0),
       });
     }
@@ -95,6 +142,14 @@ export async function fetchPlaylist(listId) {
       walk(JSON.parse(blob[1]));
     } catch {
       /* 페이지에서 못 읽으면 아래 browse로 */
+    }
+  }
+  // 페이지 JSON을 못 읽었거나 새 형식만 들어 있던 경우, HTML에서 바로 긁는다
+  if (!videos.length) {
+    for (const v of lockupsFromHtml(html)) {
+      if (seen.has(v.id)) continue;
+      seen.add(v.id);
+      videos.push(v);
     }
   }
   const fromPage = videos.length;
@@ -155,12 +210,20 @@ export async function fetchChannelVideos(channelId) {
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) return node.forEach(walk);
-    const v = node.videoRenderer || node.gridVideoRenderer || node.playlistVideoRenderer;
+    const v =
+      node.videoRenderer ||
+      node.gridVideoRenderer ||
+      node.playlistVideoRenderer ||
+      lockupVideo(node);
     if (v?.videoId && !seen.has(v.videoId)) {
       seen.add(v.videoId);
       videos.push({
         id: v.videoId,
-        title: (v.title?.runs || []).map((r) => r.text).join('') || v.title?.simpleText || '',
+        title:
+          (v.title?.runs || []).map((r) => r.text).join('') ||
+          v.title?.simpleText ||
+          (typeof v.title === 'string' ? v.title : '') ||
+          '',
         seconds: Number(v.lengthSeconds || 0),
       });
     }
