@@ -657,7 +657,10 @@ async function triggerBulletinSync() {
 
 const BULLETIN_TRIGGER_OPTS = {
   timeZone: 'America/Los_Angeles',
-  memory: '128MiB',
+  // 128MiB에서는 컨테이너가 제때 못 뜨는 일이 있다 — 2026-12-13 배포에서
+  // 같은 설정의 함수 셋 중 둘이 "Container Healthcheck failed"로 넘어갔다.
+  // 잠깐 돌고 마는 함수라 조금 올려도 비용 차이가 없다.
+  memory: '256MiB',
   timeoutSeconds: 30,
   retry: false,
   secrets: [githubPat],
