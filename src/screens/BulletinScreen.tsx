@@ -474,6 +474,9 @@ function BulletinCards({
   const staff = bulletin.staff ?? [];
   const dawnReadings: BulletinReading[] = bulletin.dawnReadings ?? [];
   const fridayReading = bulletin.fridayReading ?? null;
+  // 그 주 새벽예배를 쉬면 주보도 요일 칸은 그대로 두고 그 아래 한 칸으로
+  // 합쳐 안내만 적는다("안식주간(성탄의 평안 속에 …)"). 앱도 그대로 따른다.
+  const dawnNote = bulletin.dawnNote ?? '';
   const visibleNotices = noticesOpen ? notices : notices.slice(0, 4);
 
   const upcoming = events
@@ -938,14 +941,19 @@ function BulletinCards({
             {dawnReadings.map((r, i) => (
               <View key={i} style={styles.readingCol}>
                 <Text style={styles.readingDay}>{r.day}</Text>
-                <Text style={styles.readingPassage}>{twoLinePassage(r.passage)}</Text>
+                {r.passage ? (
+                  <Text style={styles.readingPassage}>{twoLinePassage(r.passage)}</Text>
+                ) : null}
               </View>
             ))}
           </View>
+          {dawnNote ? <Text style={styles.readingNote}>{dawnNote}</Text> : null}
           {fridayReading ? (
             <View style={styles.readingFridayRow}>
               <Text style={styles.readingFridayLabel}>금요성령집회 {fridayReading.day}</Text>
-              <Text style={styles.readingFridayPassage}>{fridayReading.passage}</Text>
+              {fridayReading.passage ? (
+                <Text style={styles.readingFridayPassage}>{fridayReading.passage}</Text>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -1809,6 +1817,15 @@ const styles = StyleSheet.create({
     color: colors.body,
     marginTop: 3,
     textAlign: 'center',
+  },
+  readingNote: {
+    fontFamily: font.bold,
+    fontSize: 12,
+    color: colors.body,
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 8,
+    lineHeight: 18,
   },
   readingFridayRow: {
     flexDirection: 'row',

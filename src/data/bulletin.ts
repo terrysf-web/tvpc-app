@@ -127,6 +127,9 @@ export interface Bulletin {
   staff?: BulletinStaff[];
   /** 새벽예배 본문(화~토) */
   dawnReadings?: BulletinReading[];
+  /** 그 주 새벽예배를 쉴 때 표 아래 한 줄로 보여 주는 안내("안식주간(…)") —
+   *  주보도 요일 칸을 그대로 두고 아래 한 칸으로 합쳐 적는다 */
+  dawnNote?: string;
   /** 금요성령집회 본문 */
   fridayReading?: BulletinReading | null;
   /** 찬송가 가사 전체(있는 주보만) — 예배 순서에서 항목을 누르면 펼쳐 보여준다 */
@@ -450,6 +453,7 @@ export function useBulletin(
           duty: (docSnap.get('duty') as BulletinDutyTable[] | undefined) ?? [],
           staff: (docSnap.get('staff') as BulletinStaff[] | undefined) ?? [],
           dawnReadings: (docSnap.get('dawnReadings') as BulletinReading[] | undefined) ?? [],
+          dawnNote: (docSnap.get('dawnNote') as string | undefined) ?? '',
           fridayReading: (docSnap.get('fridayReading') as BulletinReading | null | undefined) ?? null,
           hymns: (docSnap.get('hymns') as BulletinHymn[] | undefined) ?? [],
           scriptures: (docSnap.get('scriptures') as BulletinScripture[] | undefined) ?? [],

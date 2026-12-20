@@ -2381,6 +2381,21 @@ function extractDawnReadings(lines) {
       : dawnText.split(/\s{2,}/).map((s) => s.trim()).filter(Boolean);
     const dawn = [];
     const dawnCount = Math.max(0, days.length - 1);
+    // 그 주 새벽예배를 통째로 쉬면 칸마다 본문을 적는 대신 한 칸으로 합쳐
+    // 안내만 적는다 — 2026-12-20 주보가 그랬다.
+    //    화(22일) 수(23일) 목(24일) 금(25일) 토(26일) │ 금(25일)
+    //    안식주간(성탄의 평안 속에 가정에서 쉼을 누리시기 바랍니다)
+    // 이걸 한 칸짜리 본문으로 읽으면 앱에는 화요일만 덩그러니 나오고
+    // 나머지 요일이 사라진다. 주보 그대로 요일은 다 보여 주고, 안내는
+    // 표 아래 한 줄로 따로 내보낸다.
+    if (dawnPassages.length === 1 && dawnCount > 1 && hasRestNotice(dawnPassages[0])) {
+      for (let i = 0; i < dawnCount; i++) dawn.push({ day: days[i], passage: '' });
+      return {
+        dawn,
+        friday: days.length > dawnCount ? { day: days[days.length - 1], passage: '' } : null,
+        note: cleanText(dawnPassages[0]),
+      };
+    }
     for (let i = 0; i < Math.min(dawnCount, dawnPassages.length); i++) {
       dawn.push({ day: days[i], passage: dawnPassages[i] });
     }
@@ -2978,6 +2993,8 @@ let offeringCheck = null;
 let duty = [];
 let staff = [];
 let dawnReadings = [];
+// 그 주 새벽예배를 쉴 때 표 아래 한 줄로 보여 줄 안내("안식주간(…)")
+let dawnNote = '';
 let fridayReading = null;
 let hymns = [];
 let scriptures = [];
@@ -3008,7 +3025,7 @@ try {
       orderFace,
       ...faces,
     ].filter((f) => f.length);
-    let dr = { dawn: [], friday: null };
+    let dr = { dawn: [], friday: null, note: '' };
     for (const face of dawnCandidates) {
       const got = extractDawnReadings(face);
       if (got.dawn.length) {
@@ -3025,6 +3042,7 @@ try {
       day: fixDayLabel(d.day),
       passage: fixPassageBookName(d.passage, bibleForNames),
     }));
+    dawnNote = dr.note ?? '';
     fridayReading = dr.friday
       ? {
           ...dr.friday,
@@ -3053,7 +3071,8 @@ try {
     }
     if (dawnReadings.length) {
       console.log(`[주보] 새벽예배 본문 ${dawnReadings.length}일 추출`);
-      for (const d of dawnReadings) console.log(`   · ${d.day}: ${d.passage}`);
+      if (dawnNote) console.log(`   · 표 아래 안내: ${dawnNote}`);
+      for (const d of dawnReadings) console.log(`   · ${d.day}: ${d.passage || '(본문 없음)'}`);
       if (fridayReading) console.log(`   · 금요집회 ${fridayReading.day}: ${fridayReading.passage}`);
     } else {
       console.log('[주보] 새벽예배 표를 읽지 못했습니다 — 어느 면에서도 못 찾음');
@@ -3161,6 +3180,7 @@ if (existing.exists && existing.get('pdfHash') === pdfHash) {
   patchIfChanged('duty', duty);
   patchIfChanged('staff', staff);
   patchIfChanged('dawnReadings', dawnReadings);
+  patchIfChanged('dawnNote', dawnNote);
   patchIfChanged('fridayReading', fridayReading);
   patchIfChanged('hymns', hymns);
   patchIfChanged('scriptures', scriptures);
@@ -3237,6 +3257,7 @@ await db.doc(`bulletins/${date}`).set({
   duty,
   staff,
   dawnReadings,
+  dawnNote,
   fridayReading,
   hymns,
   scriptures,

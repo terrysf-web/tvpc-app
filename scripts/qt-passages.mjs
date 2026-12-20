@@ -43,34 +43,54 @@ export function htmlToLines(html) {
 
 /**
  * 본문표 글 → 날짜별 본문.
- * "1" 줄 다음에 "시 107:1~22" 줄이 오는 형식이며,
- * "겔 29:17~30:9"처럼 장을 넘어가는 범위도 지원한다.
+ *
+ * 글을 올리는 사람이 달마다 서식을 조금씩 달리 쓴다. 두 가지를 다 읽는다.
+ *   · 날짜와 본문이 한 줄 — "1일 고후 6:1~13"(2026년 12월호)
+ *   · 날짜만 있는 줄 다음에 본문 줄 — "1" / "시 107:1~22"(2026년 11월호)
+ * 날짜와 본문 사이에 다른 말이 끼기도 한다 — "23일 성탄절 QT 사 11:1~9".
+ * "겔 29:17~30:9"처럼 장을 넘어가는 범위도 읽는다.
  */
 export function parseQtNotice(html) {
   const lines = htmlToLines(html);
   const out = new Map();
-  let day = null;
+  const REF = /([가-힣]{1,3})\s*(\d{1,3}):(\d{1,3})(?:\s*[~\-–]\s*(?:(\d{1,3}):)?(\d{1,3}))?/g;
+  /** 그 줄에서 처음 나오는 "아는 책 이름 + 장:절"을 그날 본문으로 삼는다 */
+  const put = (day, text) => {
+    if (day == null || day < 1 || day > 31 || out.has(day)) return false;
+    REF.lastIndex = 0;
+    for (const m of text.matchAll(REF)) {
+      const book = BOOK_ABBR[m[1]];
+      if (!book) continue;
+      const ch1 = Number(m[2]);
+      const v1 = Number(m[3]);
+      out.set(day, {
+        book,
+        ch1,
+        v1,
+        ch2: m[4] ? Number(m[4]) : ch1,
+        v2: m[5] ? Number(m[5]) : v1,
+      });
+      return true;
+    }
+    return false;
+  };
+
+  let pending = null;
   for (const line of lines) {
     if (!line) continue;
+    const lead = line.match(/^(\d{1,2})\s*일[.\s]/) || line.match(/^(\d{1,2})\s*[/·|]\s*/);
+    if (lead) {
+      put(Number(lead[1]), line.slice(lead[0].length));
+      pending = null;
+      continue;
+    }
     const dayOnly = line.match(/^(\d{1,2})$/);
     if (dayOnly) {
       const n = Number(dayOnly[1]);
-      if (n >= 1 && n <= 31) day = n;
+      pending = n >= 1 && n <= 31 ? n : null;
       continue;
     }
-    const m = line.match(
-      /^([가-힣]{1,2}(?:전|후|상|하|일|이|삼)?)\s*(\d{1,3}):(\d{1,3})\s*(?:[~\-–]\s*(?:(\d{1,3}):)?(\d{1,3}))?$/,
-    );
-    if (!m) continue;
-    // "1 시 107:1~22"처럼 한 줄에 날짜가 같이 오는 경우도 허용
-    const book = BOOK_ABBR[m[1]];
-    if (!book || day == null) continue;
-    const ch1 = Number(m[2]);
-    const v1 = Number(m[3]);
-    const ch2 = m[4] ? Number(m[4]) : ch1;
-    const v2 = m[5] ? Number(m[5]) : v1;
-    if (!out.has(day)) out.set(day, { book, ch1, v1, ch2, v2 });
-    day = null;
+    if (pending != null && put(pending, line)) pending = null;
   }
   return out;
 }
