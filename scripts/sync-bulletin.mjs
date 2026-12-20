@@ -32,6 +32,15 @@ const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
 initializeApp({ credential: cert(sa) });
 const db = getFirestore();
 
+// 지난주 칸별 건수 — writeStatus 가 syncStatus/bulletin 을 merge 없이 덮어쓰므로
+// 반드시 여기서 먼저 읽어 둔다. 빈 칸 지킴이가 이걸 잣대로 쓴다.
+let existingStatus = null;
+try {
+  existingStatus = (await db.doc('syncStatus/bulletin').get()).get('sectionCounts') ?? null;
+} catch {
+  /* 못 읽으면 견줄 잣대가 없을 뿐 — 지킴이는 조용히 넘어간다 */
+}
+
 /**
  * 주보에서 쓰는 줄임 표기 → 개역개정 책 이름.
  * '애가'는 한 글자 차이로 '아가'·'미가'와 헷갈리기 때문에(둘 다 후보가 되어
@@ -1480,6 +1489,48 @@ function notifyAdmins(args) {
  * 남기고 알림은 건너뛴다. 문제가 없어지면 기록도 지워 사역자 화면에
  * 묵은 경고가 남지 않게 한다.
  */
+/**
+ * 빈 칸 지킴이 — 지난주엔 있던 칸이 이번 주에 통째로 비면 알린다.
+ *
+ * 주보는 사람이 손으로 만든다. 서식이 조금만 달라져도 어느 칸 하나가
+ * 조용히 비는데, 예외가 나는 게 아니라서 아무도 모른 채 넘어갔다.
+ * 2026-12-20 주보의 교회 소식이 그렇게 빠졌고, 형님이 앱을 보고 나서야
+ * 알았다. 사람이 아니라 앱이 먼저 알아채야 한다.
+ *
+ * 지난주와 견주는 이유 — 야외예배 주보처럼 칸이 원래 없는 주가 있어서,
+ * "0건이면 무조건 문제"로 보면 헛알림이 쌓인다.
+ */
+let sectionCounts = null;
+function guardEmptySections(prevCounts) {
+  sectionCounts = {
+    '예배 순서': orderOfWorship.length,
+    '교회 소식': notices.length,
+    '교우 동정': familyNews.length,
+    찬송: hymns.length,
+    성경봉독: scriptures.length,
+    '새벽예배 본문': dawnReadings.length,
+    '예배위원 안내': duty.length,
+    '섬기는 사람들': staff.length,
+    '헌금 표': offering ? 1 : 0,
+  };
+  const gone = [];
+  for (const [name, n] of Object.entries(sectionCounts)) {
+    const was = Number(prevCounts?.[name] ?? 0);
+    if (n === 0 && was > 0) {
+      gone.push(`${name}(지난주 ${was}건)`);
+      trouble(name, `지난 주보엔 ${was}건 있었는데 이번 주엔 하나도 못 읽었습니다`);
+    }
+  }
+  if (gone.length) console.log(`[주보] ! 지난주엔 있었는데 이번 주에 빈 칸: ${gone.join(', ')}`);
+  else console.log('[주보] 빈 칸 지킴이: 지난주에 있던 칸은 모두 읽었습니다');
+}
+
+/** 이번 주 칸별 건수를 남긴다 — 다음 주에 견줄 잣대가 된다 */
+async function recordSectionCounts() {
+  if (TARGET_DATE || !sectionCounts) return; // 지난 주보 다시 보기는 잣대를 덮지 않는다
+  await writeStatusField({ sectionCounts });
+}
+
 async function notifyTroubles() {
   // 지난 주보 다시 보기는 알리지 않는다 — notifyOfferingWarning 쪽 설명 참고
   if (TARGET_DATE) {
@@ -3215,7 +3266,9 @@ if (existing.exists && existing.get('pdfHash') === pdfHash) {
     console.log(`  → 텍스트 내용 갱신: ${Object.keys(patch).join(', ')}`);
   }
   await syncNoticesToNews();
+  guardEmptySections(existingStatus);
   await writeStatus(false, '이미 최신 (변경 없음)');
+  await recordSectionCounts();
   await notifyOfferingWarning();
   await notifyVerseFailures();
   await notifyTroubles();
@@ -3291,7 +3344,9 @@ await db.doc(`bulletins/${date}`).set({
   updatedAt: FieldValue.serverTimestamp(),
 });
 await syncNoticesToNews();
+guardEmptySections(existingStatus);
 await writeStatus(true, `새 주보 ${ordered.length}면 등록`);
+await recordSectionCounts();
 await notifyOfferingWarning();
 await notifyVerseFailures();
 await notifyTroubles();
