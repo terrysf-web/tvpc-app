@@ -538,7 +538,7 @@ writeFileSync(join(dir, 'in.pdf'), pdfBuf);
 // 없다(아래 전부 try로 감싸 두었다).
 {
   if (!pptxUrl) {
-    if (process.env.DEBUG_PPTX) console.log('\n[PPTX] 이 게시글에 PPTX 첨부가 없습니다.');
+    console.log('\n[PPTX] 이 게시글에 PPTX 첨부가 없습니다.');
   } else {
     console.log(`\n[PPTX] ${abs(pptxUrl)}`);
     try {
@@ -550,17 +550,16 @@ writeFileSync(join(dir, 'in.pdf'), pdfBuf);
         const pptxPath = join(dir, 'in.pptx');
         writeFileSync(pptxPath, buf);
         console.log(`[PPTX] 받음 ${Math.round(buf.length / 1024)}KB`);
-        const { readPptx } = await import('./lib/pptx.mjs');
-        for (const sl of readPptx(pptxPath)) {
-          for (const sh of sl.shapes) {
-            if (sh.kind !== 'table') continue;
-            console.log(`[PPTX] 표 ${sh.rows.length}행`);
-            for (const row of sh.rows) {
-              console.log(`        | ${row.map((c) => c ?? '').join(' | ')}`);
-            }
-          }
-        }
-        const all = readPptx(pptxPath).flatMap((sl) => sl.shapes);
+        const { readPptx, describe } = await import('./lib/pptx.mjs');
+        const slides = readPptx(pptxPath);
+        const all = slides.flatMap((sl) => sl.shapes);
+        const nTable = all.filter((sh) => sh.kind === 'table').length;
+        console.log(
+          `[PPTX] ${slides.length}쪽 · 글상자 ${all.length - nTable}개 · 표 ${nTable}개`,
+        );
+        // 구조를 통째로 남긴다 — 캔바 주보가 처음 올라오는 날 따로 돌리지
+        // 않고도 기록만 보고 맞춰 볼 수 있게.
+        console.log(describe(slides));
         const NAME_HINTS = ['예배의 부름', '성경봉독', '설교', '축도', '기도'];
         const nameBox = all
           .filter((t) => t.kind === 'text')

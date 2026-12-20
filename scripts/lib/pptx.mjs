@@ -117,3 +117,33 @@ export function readSlide(file, name) {
 export function readPptx(file) {
   return slideNames(file).map((n) => ({ name: n, shapes: readSlide(file, n) }));
 }
+
+/**
+ * 슬라이드 구조를 사람이 읽게 풀어 쓴다 — 어느 자리에 어떤 글상자·표가
+ * 있고 그 안에 무엇이 적혀 있는지 그대로.
+ *
+ * 캔바로 만든 주보가 처음 올라오는 날, 따로 뭘 돌리지 않아도 동기화
+ * 기록만 보면 전체 구조를 알 수 있게 하려고 둔다.
+ */
+export function describe(slides) {
+  const out = [];
+  const at = (s) => `[${s.x.toFixed(1)}, ${s.y.toFixed(1)}]`;
+  slides.forEach((sl, si) => {
+    out.push(`── ${si + 1}쪽 · 덩어리 ${sl.shapes.length}개`);
+    sl.shapes.forEach((sh, i) => {
+      const n = String(i).padStart(2, ' ');
+      if (sh.kind === 'table') {
+        out.push(`${n} [표 ${sh.rows.length}행] ${at(sh)}`);
+        sh.rows.forEach((row, r) => {
+          const cells = row.map((c) => String(c ?? '').replace(/\n/g, ' ⏎ '));
+          out.push(`      ${String(r).padStart(2, ' ')} | ${cells.join(' | ')}`);
+        });
+      } else {
+        const lines = sh.lines.filter((l) => l.trim());
+        out.push(`${n} [글상자 ${lines.length}줄] ${at(sh)}`);
+        lines.forEach((l) => out.push(`      · ${l.trim()}`));
+      }
+    });
+  });
+  return out.join('\n');
+}
