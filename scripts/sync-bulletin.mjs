@@ -2677,17 +2677,36 @@ function extractNotices(lines) {
       list.push(cur);
       continue;
     }
-    // 번호 없이 "[태그] 본문…"으로만 적힌 주보도 있다. 교우 동정 구간은
-    // 늘 그랬고, 2026-12-20 주보부터는 교회 소식 쪽도 번호 없이
-    // "[환영] …", "[오늘 모임 및 행사] …"로 적혀 들어왔다. 번호만 찾다가
-    // 그 주 소식을 한 건도 못 읽어 앱에서 교회 소식 칸이 통째로 비었다.
-    const tagged = t.match(/^\[([^\]]+)\]\s*(.*)$/);
-    if (tagged) {
-      cur = { title: tagged[1].trim(), body: tagged[2].trim() };
+    // "○ 공동의회    오늘 2부 예배 후, 본당" — 2026-12-20 주보부터 소식을
+    // [분류] 아래 ○ 항목으로 적어 온다. ○ 하나가 소식 하나다. 제목과 내용은
+    // 넓은 빈칸으로 갈라져 있다.
+    const bullet = t.match(/^[○●◦·•]\s*(.+)$/);
+    if (bullet) {
+      const rest = bullet[1].trim();
+      const gap = rest.match(/^(.+?)\s{2,}(.+)$/);
+      cur = gap
+        ? { title: gap[1].trim(), body: gap[2].trim() }
+        : { title: rest, body: '' };
       list.push(cur);
       continue;
     }
-    if (cur) cur.body = `${cur.body} ${t}`.trim();
+    // 번호 없이 "[태그] 본문…"으로만 적힌 주보도 있다(교우 동정은 늘 그랬다).
+    const tagged = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (tagged) {
+      const body = tagged[2].trim();
+      // 내용이 같은 줄에 있으면 그게 소식 하나다("[환영] 예배 가운데 …").
+      if (body) {
+        cur = { title: tagged[1].trim(), body };
+        list.push(cur);
+        continue;
+      }
+      // 내용 없이 대괄호만 있는 줄은 아래 ○ 항목들을 묶는 분류 머리글이다
+      // ("[예배]", "[주요 일정]"). 그 자체는 소식이 아니다.
+      cur = null;
+      continue;
+    }
+    // 다음 줄로 넘어간 내용 — 줄머리 "-"는 주보에서 줄 바꿈 표시로 쓴다
+    if (cur) cur.body = `${cur.body} ${t.replace(/^[-–]\s*/, '· ')}`.trim();
   }
   const clean = (list2) =>
     list2
