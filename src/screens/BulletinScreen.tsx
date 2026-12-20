@@ -124,8 +124,15 @@ function eventSortKey(dateLabel: string, sortKey?: string): string {
 }
 
 /** "이사야 42장"을 "이사야\n42장"으로 — 화면 폭에 따라 아무 데서나 줄바꿈되지 않고
- * 책 이름과 장 번호가 항상 각자 한 줄에 오게 한다. */
+ * 책 이름과 장 번호가 항상 각자 한 줄에 오게 한다.
+ *
+ * 본문 대신 안내가 들어오는 주도 있다 — "안식주간(성탄의 평안 속에 가정에서
+ * 쉼을 누리시기 바랍니다)"(2026-12-20 주보). 첫 빈칸에서 끊으면 괄호가
+ * "안식주간(성탄의"처럼 반 토막 나서 읽히지 않았다. 괄호가 있으면 괄호
+ * 앞에서 끊어, 안내는 통째로 아랫줄에 내려 보낸다. */
 function twoLinePassage(s: string): string {
+  const paren = s.match(/^([^(（]+?)\s*([(（][\s\S]*)$/);
+  if (paren && paren[1].trim()) return `${paren[1].trim()}\n${paren[2].trim()}`;
   return s.replace(/\s+/, '\n');
 }
 
