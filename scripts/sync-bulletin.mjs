@@ -259,6 +259,23 @@ function findPptxInPost(postHtml, postAnchors) {
     null
   );
 }
+
+/**
+ * 같은 게시글에 DOCX(Word) 주보가 같이 올라와 있으면 그 링크.
+ *
+ * Google 문서에서 "다운로드 → Microsoft Word(.docx)"로 내보낸 주보다.
+ * PDF에는 글자와 좌표만 있어 1단/2단도 표의 칸도 좌표로 되짚어 맞혀야
+ * 하지만, DOCX에는 제목·문단·목록·표가 그 자체로 들어 있다. 아직 앱에
+ * 쓰지는 않고, 같은 주보를 PDF로 읽은 것과 맞춰 보는 중이다.
+ */
+function findDocxInPost(postHtml, postAnchors) {
+  return (
+    attachByExt(postHtml, 'docx') ??
+    postAnchors.find((a) => /\.docx(\?|$)/i.test(a.href)) ??
+    postAnchors.find((a) => /kboard_file_download|kboard-file-download/i.test(a.href) && /\.docx\s*$/i.test(a.text)) ??
+    null
+  );
+}
 // 새벽예배 본문 등록에서 짝지은 요일↔본문 — 주보 화면 표에도 그대로 쓴다.
 // (이 파일은 함수 선언 사이에 실행 코드가 섞여 있어, 쓰이는 곳보다 위에서
 //  선언해야 한다 — 아래에 두면 'before initialization' 오류가 난다.)
@@ -267,6 +284,8 @@ let dawnFridayFromVerses = null;
 
 // 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_PPTX 일 때만 쓴다
 let pptxUrl = null;
+// 찾은 DOCX 링크 — 아래 PDF 처리가 끝난 뒤 기록에만 남긴다
+let docxUrl = null;
 // 받은 PDF의 첨부 파일 이름 — 날짜를 읽을 때 게시글 제목보다 먼저 본다
 let pdfFileName = '';
 // PDF 없이 PPTX만 올라온 글을 만났을 때 그 파일 이름 (안내 문구에 쓴다)
@@ -295,6 +314,8 @@ if (!pdfUrl && TARGET_URL) {
   pdfUrl = cand.href.startsWith('?') ? `${postUrl.split('?')[0]}${cand.href}` : cand.href;
   const pp = findPptxInPost(postHtml, postAnchors);
   if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
+  const dx0 = findDocxInPost(postHtml, postAnchors);
+  if (dx0) docxUrl = dx0.href.startsWith('?') ? `${postUrl.split('?')[0]}${dx0.href}` : dx0.href;
 }
 
 if (!pdfUrl) {
@@ -407,6 +428,8 @@ if (!pdfUrl) {
     pdfFileName = cand.text || '';
     const pp = findPptxInPost(postHtml, postAnchors);
     if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
+    const dx = findDocxInPost(postHtml, postAnchors);
+    if (dx) docxUrl = dx.href.startsWith('?') ? `${postUrl.split('?')[0]}${dx.href}` : dx.href;
     if (process.env.DEBUG_PPTX) {
       console.log('    · 이 게시글의 첨부(원본 마크업):');
       for (const m of postHtml.matchAll(
@@ -550,6 +573,38 @@ writeFileSync(join(dir, 'in.pdf'), pdfBuf);
       }
     } catch (e) {
       console.log(`[PPTX] 읽기 실패: ${e.message}`);
+    }
+  }
+}
+
+// 같은 게시글에 DOCX(Google 문서 → Word)가 같이 올라와 있으면 그 구조를
+// 기록에 남긴다. 앱에 들어가는 내용은 여전히 PDF로 읽은 것 그대로다 —
+// 몇 주 동안 PDF로 읽은 것과 맞춰 보고 나서 바꾼다. 읽다 실패해도 주보
+// 동기화에는 영향이 없다(전부 try로 감싸 두었다).
+{
+  if (!docxUrl) {
+    console.log('\n[DOCX] 이 게시글에 .docx 첨부가 없습니다.');
+  } else {
+    console.log(`\n[DOCX] ${abs(docxUrl)}`);
+    try {
+      const r = await jfetch(abs(docxUrl));
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.subarray(0, 2).toString() !== 'PK') {
+        console.log(`[DOCX] Word 파일이 아닙니다 (HTTP ${r.status}, ${buf.length}B)`);
+      } else {
+        const docxPath = join(dir, 'in.docx');
+        writeFileSync(docxPath, buf);
+        console.log(`[DOCX] 받음 ${Math.round(buf.length / 1024)}KB`);
+        const { readDocx, describe } = await import('./lib/docx.mjs');
+        const blocks = readDocx(docxPath);
+        const n = (t) => blocks.filter((b) => b.type === t).length;
+        console.log(
+          `[DOCX] 제목 ${n('heading')}개 · 문단 ${n('p')}개 · 목록 ${n('item')}개 · 표 ${n('table')}개`,
+        );
+        console.log(describe(blocks));
+      }
+    } catch (e) {
+      console.log(`[DOCX] 읽기 실패: ${e.message}`);
     }
   }
 }
