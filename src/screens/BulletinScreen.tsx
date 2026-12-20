@@ -130,6 +130,9 @@ function eventSortKey(dateLabel: string, sortKey?: string): string {
  * 쉼을 누리시기 바랍니다)"(2026-12-20 주보). 첫 빈칸에서 끊으면 괄호가
  * "안식주간(성탄의"처럼 반 토막 나서 읽히지 않았다. 괄호가 있으면 괄호
  * 앞에서 끊어, 안내는 통째로 아랫줄에 내려 보낸다. */
+/** 안식 주간에 쉬는 예배 — 주일예배는 그대로 드리고 주중 예배만 쉰다 */
+const REST_WEEK_SERVICE = /새벽|금요/;
+
 function twoLinePassage(s: string): string {
   const paren = s.match(/^([^(（]+?)\s*([(（][\s\S]*)$/);
   if (paren && paren[1].trim()) return `${paren[1].trim()}\n${paren[2].trim()}`;
@@ -477,6 +480,9 @@ function BulletinCards({
   // 그 주 새벽예배를 쉬면 주보도 요일 칸은 그대로 두고 그 아래 한 칸으로
   // 합쳐 안내만 적는다("안식주간(성탄의 평안 속에 …)"). 앱도 그대로 따른다.
   const dawnNote = bulletin.dawnNote ?? '';
+  // 안식 주간에는 새벽예배도 금요성령집회도 쉰다 — 요일 칸만 비워 두면
+  // 집회는 있는데 본문만 안 적힌 것처럼 보이므로 쉰다고 적어 준다
+  const restWeek = bulletin.restWeek ?? false;
   const visibleNotices = noticesOpen ? notices : notices.slice(0, 4);
 
   const upcoming = events
@@ -953,6 +959,8 @@ function BulletinCards({
               <Text style={styles.readingFridayLabel}>금요성령집회 {fridayReading.day}</Text>
               {fridayReading.passage ? (
                 <Text style={styles.readingFridayPassage}>{fridayReading.passage}</Text>
+              ) : restWeek ? (
+                <Text style={styles.readingRest}>안식주간으로 쉽니다</Text>
               ) : null}
             </View>
           ) : null}
@@ -1120,12 +1128,17 @@ function BulletinCards({
             tint={colors.tagGrayBg}
             title="예배시간 안내"
           />
-          {services.map((s, i) => (
-            <View key={i} style={[styles.serviceRow, i === services.length - 1 && styles.rowLast]}>
-              <Text style={styles.serviceName}>{s.name}</Text>
-              <Text style={styles.serviceTime}>{s.time}</Text>
-            </View>
-          ))}
+          {services.map((s, i) => {
+            const resting = restWeek && REST_WEEK_SERVICE.test(s.name);
+            return (
+              <View key={i} style={[styles.serviceRow, i === services.length - 1 && styles.rowLast]}>
+                <Text style={[styles.serviceName, resting && styles.serviceNameRest]}>{s.name}</Text>
+                <Text style={[styles.serviceTime, resting && styles.serviceTimeRest]}>
+                  {resting ? '이번 주 쉽니다' : s.time}
+                </Text>
+              </View>
+            );
+          })}
         </View>
       )}
 
@@ -1838,6 +1851,7 @@ const styles = StyleSheet.create({
   },
   readingFridayLabel: { fontFamily: font.bold, fontSize: 11.5, color: colors.tagOrangeText },
   readingFridayPassage: { fontFamily: font.bold, fontSize: 12.5, color: colors.body },
+  readingRest: { fontFamily: font.medium, fontSize: 12.5, color: colors.muted },
 
   noticeRow: {
     flexDirection: 'row',
@@ -1988,6 +2002,8 @@ const styles = StyleSheet.create({
   },
   serviceName: { fontFamily: font.bold, fontSize: 12.5, color: colors.body, flexShrink: 1 },
   serviceTime: { fontFamily: font.medium, fontSize: 12.5, color: colors.muted },
+  serviceNameRest: { color: colors.muted },
+  serviceTimeRest: { fontFamily: font.bold, color: colors.muted },
 
   staffRow: {
     flexDirection: 'row',

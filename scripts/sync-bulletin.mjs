@@ -2995,6 +2995,10 @@ let staff = [];
 let dawnReadings = [];
 // 그 주 새벽예배를 쉴 때 표 아래 한 줄로 보여 줄 안내("안식주간(…)")
 let dawnNote = '';
+// 안식 주간 — 새벽예배와 금요성령집회를 그 주 통째로 쉰다.
+// 앱이 "금요성령집회 금(25일)"을 본문만 빈 채로 보여 주면 집회는 있는 것처럼
+// 읽히므로, 쉬는 주인지를 따로 남겨 둔다.
+let restWeekFlag = false;
 let fridayReading = null;
 let hymns = [];
 let scriptures = [];
@@ -3043,6 +3047,7 @@ try {
       passage: fixPassageBookName(d.passage, bibleForNames),
     }));
     dawnNote = dr.note ?? '';
+    restWeekFlag = hasRestNotice(dawnNote);
     fridayReading = dr.friday
       ? {
           ...dr.friday,
@@ -3181,6 +3186,7 @@ if (existing.exists && existing.get('pdfHash') === pdfHash) {
   patchIfChanged('staff', staff);
   patchIfChanged('dawnReadings', dawnReadings);
   patchIfChanged('dawnNote', dawnNote);
+  patchIfChanged('restWeek', restWeekFlag);
   patchIfChanged('fridayReading', fridayReading);
   patchIfChanged('hymns', hymns);
   patchIfChanged('scriptures', scriptures);
@@ -3258,6 +3264,7 @@ await db.doc(`bulletins/${date}`).set({
   staff,
   dawnReadings,
   dawnNote,
+  restWeek: restWeekFlag,
   fridayReading,
   hymns,
   scriptures,
