@@ -3093,9 +3093,22 @@ try {
     trouble('예배 순서 읽기', e.message);
   }
   try {
-    noticesFace = faces.find(
+    // 소식 칸을 "번호. [제목]" 줄이 두 개 이상인 면으로 찾고 있었다.
+    // 2026-12-20 주보가 번호 없이 "[환영] …", "[오늘 모임 및 행사] …"로
+    // 적어 오자 어느 면도 걸리지 않아 소식이 통째로 비었다. 칸 머리의
+    // "교회 소식" 글자를 먼저 믿고, 그게 없을 때만 예전 규칙으로 찾는다.
+    const notOrder = faces.filter((f) => f !== orderFace);
+    const headHit = notOrder.find((f) => f.slice(0, 4).some((l) => /^교회\s*소식$/.test(l.trim())));
+    const numHit = notOrder.find(
       (f) => f.filter((l) => /^\d{1,2}\s*[.．]\s*\[/.test(l.trim())).length >= 2,
-    ) ?? [];
+    );
+    const tagHit = notOrder.find(
+      (f) => f.filter((l) => /^\[[^\]]+\]/.test(l.trim())).length >= 2,
+    );
+    noticesFace = headHit ?? numHit ?? tagHit ?? [];
+    console.log(
+      `[주보] 소식 칸 찾기: ${headHit ? '"교회 소식" 머리글' : numHit ? '번호 매긴 줄' : tagHit ? '[제목] 줄' : '못 찾음'}`,
+    );
     const nr = extractNotices(noticesFace);
     notices = nr.notices;
     familyNews = nr.familyNews;
