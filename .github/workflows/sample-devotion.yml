@@ -1,0 +1,25 @@
+name: Sample devotion text (one-off, read-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: '날짜들, 쉼표로 구분 (비우면 12/20 · 12/23 · 12/12)'
+        required: false
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-save firebase-admin @google-cloud/firestore @anthropic-ai/sdk
+      - name: Sample
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATES: ${{ inputs.dates }}
+        run: node scripts/sample-devotion.mjs
