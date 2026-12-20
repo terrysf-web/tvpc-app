@@ -923,6 +923,18 @@ function isRestMark(p) {
   );
 }
 
+/**
+ * 아무 줄에서나 "이번 주는 쉰다"는 표시를 찾을 때 쓰는 엄격한 판정.
+ * isRestMark 는 맨 '없음'까지 쉬는 표시로 보는데, 그건 요일 칸 안을 볼 때
+ * 얘기다 — 표 아래 아무 줄이나 훑을 때 그렇게 보면 엉뚱한 줄("…없음")이
+ * 걸린다. 여기서는 오해의 여지가 없는 낱말만 본다.
+ */
+function hasRestNotice(line) {
+  return /안식주간|새벽기도없음|새벽예배없음|새벽예배는없|휴무/.test(
+    String(line ?? '').replace(/\s+/g, ''),
+  );
+}
+
 async function syncDawnVerses() {
   const lines = pdfText().split('\n');
 
@@ -1098,9 +1110,31 @@ async function syncDawnVerses() {
   // 없다. 예전에는 여기서 그냥 끝내 버려서, 홈 화면 말씀 카드에 지난 주일
   // 본문이 오늘 것처럼 남아 있었다. 이제는 끝내지 않고 그대로 내려간다 —
   // 본문이 없는 날은 아래에서 '생명의 삶' 본문으로 채워진다.
-  const restWeek = !passages.length && days.some((d) => isRestMark(d.note));
+  //
+  // 요일이 한 줄에 가로로 늘어선 표(화(22일) 수(23일) …)는 요일마다 안내를
+  // 달아 두지 않는다. 그 주 안내는 표 아래 아무 줄에나 찍히고, 2026-12-20
+  // 주보에서는 교회 주소 줄 끝에 붙어 나왔다:
+  //    44 화(22일) 수(23일) 목(24일) 금(25일) 토(26일) 금(25일)
+  //    47 📍5925 W. Las Positas Blvd. … 안식주간(성탄의 평안 속에 …)
+  // 그래서 쉬는 주인 줄 모르고 "본문을 찾지 못했다"며 그냥 끝내 버렸고,
+  // 12/22~26 닷새 말씀이 통째로 안 들어갔다. 표 아래도 같이 본다.
+  const restBelow =
+    dayLine >= 0 &&
+    lines.slice(dayLine + 1, Math.min(dayLine + 9, lines.length)).some(hasRestNotice);
+  const restWeek = !passages.length && (days.some((d) => isRestMark(d.note)) || restBelow);
   if (!passages.length && !restWeek) {
-    console.log('  → 새벽예배 본문을 찾지 못해 매일 말씀 등록을 건너뜁니다.');
+    // 쉬는 주라는 표시도 없는데 본문 칸이 하나도 없다 — 표를 잘못 읽었을
+    // 가능성이 높다. 예전에는 여기서 끝내 버려서 그 주 내내 말씀 카드에
+    // 지난 본문이 오늘 것처럼 남았다. 끝내지 말고 생명의 삶으로 채운다
+    // (날짜에 맞는 그날 본문이라 순서가 맞는다). 사람도 한 번 보도록
+    // 사역자 화면에 적어 둔다.
+    console.log('  → 새벽예배 본문 칸을 하나도 읽지 못했습니다 — 생명의 삶 본문으로 채웁니다.');
+    trouble('새벽예배 본문', '새벽예배 표에서 본문을 하나도 읽지 못했습니다');
+    const toIso = (d) => (d ? d.toISOString().slice(0, 10) : null);
+    const dates = ['화', '수', '목', '금', '토']
+      .map((dow) => toIso(bulletinWeekDate(dow, null)))
+      .filter(Boolean);
+    if (dates.length) await syncQtVerses(dates, bible, findBook);
     return;
   }
   if (restWeek) {
@@ -1254,7 +1288,8 @@ async function syncDawnVerses() {
 
   // 새벽예배 본문이 성경 장이 아닌 날은 '생명의 삶' QT를 보는 날이다 —
   // 두란노 공지의 월별 본문표에서 그날 본문 범위를 가져와 등록한다.
-  const pending = emptyDates.filter((d) => !usedDates.has(d));
+  // 금요성령집회 칸 때문에 금요일이 두 번 들어올 수 있다 — 한 번만 등록한다
+  const pending = [...new Set(emptyDates)].filter((d) => !usedDates.has(d));
   if (pending.length) await syncQtVerses(pending, bible, findBook, restWeek);
 }
 
