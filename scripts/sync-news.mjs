@@ -610,8 +610,10 @@ for (const [day, list] of groupByDay(byDay)) {
       const [ka, ea] = list[i];
       const [kb, eb] = list[j];
       if (!ea || !eb) continue;
-      if (/^https?:/.test(ka) || /^https?:/.test(kb)) continue; // 행사 페이지가 같으면 이미 합쳐졌다
-      if (titleDiff(ka, kb) !== 1) continue;
+      // 열쇠가 아니라 제목으로 견준다. 열쇠는 행사 페이지가 걸린 쪽만 주소라서
+      // "성탄절 연합예배"(행사 페이지 있음)와 "성탄 연합예배"(달력에만 있음)처럼
+      // 한쪽만 주소면 견줄 수가 없었다 — 2026-12-25 가 바로 그래서 두 번 올라갔다.
+      if (titleDiff(normTitle(ea.summary), normTitle(eb.summary)) !== 1) continue;
       // 시간이 적힌 쪽을 남기고, 제목은 자세한 쪽(긴 쪽)을 쓴다
       const keep = eb.allDay && !ea.allDay ? ea : ea.allDay && !eb.allDay ? eb : ea;
       const drop = keep === ea ? eb : ea;
