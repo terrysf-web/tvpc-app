@@ -554,6 +554,38 @@ const tribeFor = (summary) => {
 // (VBS)"와 "VBS")으로 있거나, 여러 날짜에 걸친 행사가 날마다 등장한다.
 // 행사 페이지가 같으면 같은 행사로 보고, 같은 날에는 긴 제목 하나만 남긴다.
 const dedupeKeyOf = (e) => tribeFor(e.summary)?.url ?? normTitle(e.summary);
+
+/** 제목 두 개가 몇 글자 다른지 — 2를 넘으면 2에서 멈춘다(빨리 끝내려고) */
+function titleDiff(a, b) {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(
+        prev[j] + 1,
+        row[j - 1] + 1,
+        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    if (Math.min(...row) > 2) return 3;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/** byDay 를 날짜별로 묶어 [날짜, [[키, 일정], …]] 로 돌려준다 */
+function groupByDay(map) {
+  const out = new Map();
+  for (const [k, e] of map) {
+    const day = k.slice(0, k.indexOf('|'));
+    const key = k.slice(k.indexOf('|') + 1);
+    if (!out.has(day)) out.set(day, []);
+    out.get(day).push([key, e]);
+  }
+  return out;
+}
 const byDay = new Map();
 for (const e of upcoming) {
   const k = `${ymd(e.start)}|${dedupeKeyOf(e)}`;
@@ -564,6 +596,32 @@ for (const e of upcoming) {
     (cur.allDay && !e.allDay) ||
     (cur.allDay === e.allDay && e.summary.length > cur.summary.length);
   if (better) byDay.set(k, e);
+}
+// 같은 날, 제목이 한 글자만 다른 일정은 같은 행사로 본다 — 홈페이지 달력과
+// 행사 페이지가 "성탄 연합예배"/"성탄절 연합예배"처럼 한 글자 다르게 적어
+// 두면 위 중복 제거가 서로 다른 행사로 보고 둘 다 올린다(2026-12-25 실측).
+// 둘 다 올라가면 주보의 "사역 캘린더"가 칸을 하나 더 먹어서 뒤 일정이
+// 밀려난다(그래서 12월 31일 송구영신예배가 안 보였다).
+// 한 글자까지만 봐준다 — 두 글자까지 넓히면 같은 날 다른 모임끼리
+// 엉겨 붙을 위험이 있다.
+for (const [day, list] of groupByDay(byDay)) {
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const [ka, ea] = list[i];
+      const [kb, eb] = list[j];
+      if (!ea || !eb) continue;
+      if (/^https?:/.test(ka) || /^https?:/.test(kb)) continue; // 행사 페이지가 같으면 이미 합쳐졌다
+      if (titleDiff(ka, kb) !== 1) continue;
+      // 시간이 적힌 쪽을 남기고, 제목은 자세한 쪽(긴 쪽)을 쓴다
+      const keep = eb.allDay && !ea.allDay ? ea : ea.allDay && !eb.allDay ? eb : ea;
+      const drop = keep === ea ? eb : ea;
+      const title = drop.summary.length > keep.summary.length ? drop.summary : keep.summary;
+      keep.summary = title;
+      byDay.delete(`${day}|${keep === ea ? kb : ka}`);
+      list[keep === ea ? j : i] = [keep === ea ? kb : ka, null];
+      console.log(`  · 같은 행사로 합침: "${ea.summary}" + "${eb.summary}" → "${title}" (${day})`);
+    }
+  }
 }
 const deduped = [...byDay.values()].sort((a, b) => a.start - b.start);
 

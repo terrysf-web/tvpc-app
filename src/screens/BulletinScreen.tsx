@@ -490,7 +490,10 @@ function BulletinCards({
     .sort((a, b) =>
       eventSortKey(a.dateLabel, a.sortKey) < eventSortKey(b.dateLabel, b.sortKey) ? -1 : 1,
     )
-    .slice(0, 6);
+    // 열 칸 — 여섯 칸이던 때, 12월 20일 주보에서 그 주 일정 다섯 건에
+    // 성탄 연합예배가 중복으로 들어가 12월 31일 송구영신예배가 밀려났다.
+    // 연말·연초처럼 일정이 몰리는 주에도 그 주와 다음 주가 다 보이게 한다.
+    .slice(0, 10);
 
   // '성찬식'(예전 라벨)/'성찬'(2026-09-06부터 새 서식의 라벨) 둘 다 성찬 주일 표시.
   const hasCommunion = order.some((o) => o.name === '성찬식' || o.name === '성찬');
