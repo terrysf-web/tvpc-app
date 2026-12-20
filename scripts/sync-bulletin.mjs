@@ -2605,6 +2605,12 @@ function extractNotices(lines) {
   const familyNews = [];
   let cur = null;
   let list = notices; // "교우 동정" 제목을 만나면 familyNews로 바뀐다
+  // 소식 칸을 하나도 못 읽는 주가 있어(2026-12-20) 원본 줄을 그대로 보기
+  // 위한 것 — 워크플로 입력 debug_notices 로 켠다
+  if (process.env.DEBUG_NOTICES) {
+    console.log('[소식] 읽어들인 줄:');
+    lines.forEach((l, i) => console.log(`  ${String(i).padStart(3)} | [${l}]`));
+  }
   for (const raw of lines) {
     const t = raw.trim();
     if (!t) continue;
@@ -2620,14 +2626,15 @@ function extractNotices(lines) {
       list.push(cur);
       continue;
     }
-    // 교우 동정 구간엔 번호가 없다 — "[태그] 본문…" 형식만으로 새 항목 시작
-    if (list === familyNews) {
-      const tagged = t.match(/^\[([^\]]+)\]\s*(.*)$/);
-      if (tagged) {
-        cur = { title: tagged[1].trim(), body: tagged[2].trim() };
-        list.push(cur);
-        continue;
-      }
+    // 번호 없이 "[태그] 본문…"으로만 적힌 주보도 있다. 교우 동정 구간은
+    // 늘 그랬고, 2026-12-20 주보부터는 교회 소식 쪽도 번호 없이
+    // "[환영] …", "[오늘 모임 및 행사] …"로 적혀 들어왔다. 번호만 찾다가
+    // 그 주 소식을 한 건도 못 읽어 앱에서 교회 소식 칸이 통째로 비었다.
+    const tagged = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (tagged) {
+      cur = { title: tagged[1].trim(), body: tagged[2].trim() };
+      list.push(cur);
+      continue;
     }
     if (cur) cur.body = `${cur.body} ${t}`.trim();
   }
