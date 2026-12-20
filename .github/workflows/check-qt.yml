@@ -1,0 +1,27 @@
+# 생명의 삶(두란노) 월별 본문표를 그대로 들여다본다(읽기 전용).
+name: Check 생명의 삶 passages (one-off)
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: '연도 (비우면 올해)'
+        required: false
+        type: string
+      month:
+        description: '월 (비우면 이번 달)'
+        required: false
+        type: string
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          QT_YEAR: ${{ inputs.year }}
+          QT_MONTH: ${{ inputs.month }}
+        run: node scripts/check-qt.mjs
