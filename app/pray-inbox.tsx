@@ -55,6 +55,9 @@ export default function PrayInboxScreen() {
   const [eLines, setELines] = useState<string[]>(['', '', '', '', '']);
   const [eBusy, setEBusy] = useState(false);
   const [eErr, setEErr] = useState<string | null>(null);
+  // 종이는 한 번에 여러 장을 넣게 된다. 저장해도 칸을 닫지 않고 비워서
+  // 다음 장을 바로 적게 한다 — 스무 장이면 스무 번 여닫지 않아도 된다.
+  const [eDone, setEDone] = useState(0);
 
   const saveEntry = async () => {
     const who = eName.trim();
@@ -75,9 +78,9 @@ export default function PrayInboxScreen() {
         year: yearlyYear,
         source: 'paper',
       });
-      setEntry(false);
       setEName('');
       setELines(['', '', '', '', '']);
+      setEDone((n) => n + 1);
       setTab('yearly');
       reload();
     } catch {
@@ -142,7 +145,14 @@ export default function PrayInboxScreen() {
           </View>
         )}
         {role === 'pastor' && tab === 'yearly' && (
-          <Pressable style={styles.addBtn} onPress={() => setEntry(true)}>
+          <Pressable
+            style={styles.addBtn}
+            onPress={() => {
+              setEDone(0);
+              setEErr(null);
+              setEntry(true);
+            }}
+          >
             <Text style={styles.addBtnText}>＋ 종이로 받은 기도제목 입력</Text>
           </Pressable>
         )}
@@ -224,9 +234,16 @@ export default function PrayInboxScreen() {
             <ScrollView keyboardShouldPersistTaps="handled">
               <Text style={styles.sheetTitle}>종이로 받은 기도제목</Text>
               <Text style={styles.sheetSub}>
-                종이 양식에 적힌 그대로 옮겨 적으시면 됩니다. {yearlyYear}년 기도제목
-                칸에 함께 쌓입니다.
+                종이 양식에 적힌 그대로 옮겨 적으시면 됩니다. 저장해도 이 칸은
+                닫히지 않으니 다음 장을 이어서 넣으시면 됩니다.
               </Text>
+              {eDone > 0 && (
+                <View style={styles.doneLine}>
+                  <Text style={styles.doneLineText}>
+                    ✓ {eDone}장 넣었습니다 · 다음 장을 적어주세요
+                  </Text>
+                </View>
+              )}
               <View style={styles.paper}>
                 <Text style={styles.paperLabel}>이름(가정)</Text>
                 <TextInput
@@ -259,10 +276,14 @@ export default function PrayInboxScreen() {
                 onPress={saveEntry}
                 disabled={eBusy}
               >
-                <Text style={styles.saveBtnText}>{eBusy ? '저장 중…' : '기도요청함에 넣기'}</Text>
+                <Text style={styles.saveBtnText}>
+                  {eBusy ? '저장 중…' : eDone > 0 ? '이 장도 넣기' : '기도요청함에 넣기'}
+                </Text>
               </Pressable>
               <Pressable style={styles.sheetCancel} onPress={() => setEntry(false)} hitSlop={6}>
-                <Text style={styles.sheetCancelText}>닫기</Text>
+                <Text style={styles.sheetCancelText}>
+                  {eDone > 0 ? `다 넣었습니다 (${eDone}장)` : '닫기'}
+                </Text>
               </Pressable>
             </ScrollView>
           </View>
@@ -384,6 +405,14 @@ const styles = StyleSheet.create({
   },
   paperNumText: { fontFamily: font.bold, fontSize: 12, color: '#FFFFFF' },
   paperRowInput: { flex: 1, minHeight: 36, textAlignVertical: 'top' },
+  doneLine: {
+    backgroundColor: colors.tagGreenBg,
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  doneLineText: { fontFamily: font.bold, fontSize: 12.5, color: colors.tagGreenText },
   sheetErr: {
     marginTop: 12,
     fontFamily: font.medium,
