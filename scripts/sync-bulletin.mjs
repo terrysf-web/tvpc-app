@@ -884,6 +884,21 @@ function pdfText() {
   if (pdfTextCache == null) {
     execFileSync('pdftotext', ['-layout', join(dir, 'in.pdf'), join(dir, 'out.txt')]);
     pdfTextCache = cleanPdfText(readFileSync(join(dir, 'out.txt'), 'utf8'));
+    // 그림을 PDF로 감싼 파일은 글자가 한 자도 안 나온다. 그대로 두면
+    // 아래 모든 칸이 따로따로 빈 채로 실패해서, 원인 하나가 아홉 가지
+    // 고장으로 보인다. 여기서 먼저 한 번에 잡는다.
+    // (캔바는 '다운로드 → PDF 표준'으로 받으면 글자가 글자로 들어간다)
+    const hangul = (pdfTextCache.match(/[가-힣]/g) ?? []).length;
+    if (hangul < 200) {
+      console.log(`[주보] ! PDF에서 한글이 ${hangul}자밖에 안 나옵니다 — 그림만 든 PDF로 보입니다.`);
+      trouble(
+        '주보 PDF에 글자가 없습니다',
+        `PDF에서 한글이 ${hangul}자만 읽혔습니다. 그림을 PDF로 감싼 파일이면 글을 꺼낼 수 ` +
+          '없습니다 — 캔바에서 "다운로드 → PDF 표준"으로 받아 올려 주세요.',
+      );
+    } else {
+      console.log(`[주보] PDF 글자 확인: 한글 ${hangul}자`);
+    }
   }
   return pdfTextCache;
 }
