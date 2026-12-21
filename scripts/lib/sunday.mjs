@@ -38,7 +38,12 @@ const FIELDS = [
   [/^찬송가?$/, 'hymn'],
   [/^결단의?\s*찬양$/, 'decision'],
   [/^특송$/, 'special'],
+  [/^설교\s*메모$/, 'noteLines'],
+  [/^(나눔|나눔\s*질문|나눔질문)$/, 'shareQuestions'],
 ];
+
+/** 여러 줄로 이어지는 라벨 — 다음 라벨이 나올 때까지 줄을 모은다 */
+const MULTILINE = new Set(['noteLines', 'shareQuestions']);
 
 /**
  * 글 한 편 → 주일 말씀.
@@ -55,8 +60,12 @@ export function parseSundayPost(title, text) {
     hymns: [],
     decision: [],
     special: [],
+    noteLines: [],
+    shareQuestions: [],
     extra: {},
   };
+  // 설교 메모·나눔 질문은 여러 줄이다 — 라벨 다음 줄들을 이어 모은다
+  let open = null;
   // 제목 괄호 안이 설교 제목이다 — "12-20-2026 주일예배(임마누엘, 하나님의 임재)"
   const paren = String(title).match(/\(([^)]*)\)\s*$/);
   if (paren) out.sermonTitle = paren[1].trim();
@@ -66,7 +75,11 @@ export function parseSundayPost(title, text) {
     if (!line) continue;
     if (!out.date) out.date = toIsoDate(line);
     const kv = line.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
-    if (!kv) continue;
+    if (!kv) {
+      // 라벨 없는 줄 — 여러 줄짜리 라벨이 열려 있으면 거기에 잇는다
+      if (open) out[open].push(line);
+      continue;
+    }
     const label = kv[1].trim();
     const value = kv[2].trim();
     let hit = null;
@@ -79,6 +92,12 @@ export function parseSundayPost(title, text) {
     }
     if (!hit) {
       out.extra[label] = value;
+      open = null;
+      continue;
+    }
+    open = MULTILINE.has(hit.name) ? hit.name : null;
+    if (open) {
+      out[open].push(value);
       continue;
     }
     if (hit.name === 'hymn') out.hymns.push({ part: hit.part, text: value });

@@ -1532,6 +1532,35 @@ let restWeekFlag = morningRestWeek;
 // 아래 칸들은 더 이상 채우지 않는다. 앱 주보 화면도 그림만 보여준다.
 console.log('[주보] 주보는 PDF 원본 그대로만 보여줍니다 — 내용을 읽지 않습니다.');
 
+// ── 설교 메모만은 가져온다 ─────────────────────────────────────
+// 말씀 탭 메모 칸의 "괄호 채우기"와 "나눔 질문"이다. 교인이 주일에 직접
+// 적어 넣는 칸이라 내용이 있어야 쓸모가 있다.
+//
+// 주일예배 게시판 글에 "설교메모:"·"나눔질문:" 줄이 있으면 그걸 쓴다 —
+// 글이라 깨질 일이 없고, 주보가 그림이 되어도 산다. 없으면 주보 PDF에서
+// 읽는다. 표나 칸을 좌표로 맞히는 것이 아니라 "(____)"와 "[나눔 질문]"
+// 처럼 뚜렷한 표시를 찾는 방식이라, 걷어낸 다른 추출보다 덜 깨진다.
+let noteLines = [];
+let shareQuestions = [];
+{
+  const post = sundayByDate.get(date);
+  if (post?.noteLines?.length || post?.shareQuestions?.length) {
+    noteLines = post.noteLines ?? [];
+    shareQuestions = post.shareQuestions ?? [];
+    console.log(
+      `[설교노트] 주일예배 게시판에서 가져옴 — 괄호 채우기 ${noteLines.length}줄 · 나눔 질문 ${shareQuestions.length}개`,
+    );
+  } else {
+    try {
+      const faces = buildFaces();
+      noteLines = extractNoteLines(faces);
+      shareQuestions = extractShareQuestions(faces);
+    } catch (e) {
+      console.log(`[설교노트] 주보에서 읽지 못했습니다: ${e.message}`);
+    }
+  }
+}
+
 
 const existing = await db.doc(`bulletins/${date}`).get();
 if (existing.exists && existing.get('pdfHash') === pdfHash) {
@@ -1544,6 +1573,8 @@ if (existing.exists && existing.get('pdfHash') === pdfHash) {
     if (JSON.stringify(existing.get(key) ?? null) !== JSON.stringify(val)) patch[key] = val;
   };
   patchIfChanged('restWeek', restWeekFlag);
+  patchIfChanged('noteLines', noteLines);
+  patchIfChanged('shareQuestions', shareQuestions);
   if (Object.keys(patch).length) {
     await db.doc(`bulletins/${date}`).set(patch, { merge: true });
     console.log(`  → 텍스트 내용 갱신: ${Object.keys(patch).join(', ')}`);
@@ -1605,9 +1636,139 @@ await db.doc(`bulletins/${date}`).set({
   pdfHash,
   source: 'auto',
   restWeek: restWeekFlag,
+  noteLines,
+  shareQuestions,
   updatedAt: FieldValue.serverTimestamp(),
 });
 await writeStatus(true, `새 주보 ${ordered.length}면 등록`);
 await notifyVerseFailures();
 await notifyTroubles();
 console.log(`완료: ${date} 주보 ${ordered.length}페이지 등록`);
+
+// ── 3.7 설교 노트(괄호 채우기 · 나눔 질문) 추출 ────────────────
+// 주보의 설교 개요에서 "( … )" 빈칸이 있는 문장들과 "[나눔 질문]" 아래
+// 번호 매긴 질문들을 뽑아 앱 메모장에 깔아준다. 접는 주보라 페이지를
+// 반쪽(면) 단위로 나눠 줄을 복원한다.
+function buildFaces() {
+  execFileSync('pdftohtml', ['-xml', '-q', join(dir, 'in.pdf'), join(dir, 'note')], { cwd: dir });
+  const xml = readFileSync(join(dir, 'note.xml'), 'utf8');
+  const pages = [
+    ...xml.matchAll(
+      /<page number="(\d+)"[^>]*height="([\d.]+)"[^>]*width="([\d.]+)"[^>]*>([\s\S]*?)<\/page>/g,
+    ),
+  ];
+  const faces = [];
+  for (const pm of pages) {
+    const pageW = Number(pm[3]);
+    const spans = [
+      ...pm[4].matchAll(
+        /<text top="([\d.]+)" left="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g,
+      ),
+    ].map((m) => ({
+      top: Number(m[1]),
+      left: Number(m[2]),
+      w: Number(m[3]),
+      s: unescapeHtml(m[5].replace(/<[^>]+>/g, '')),
+    }));
+    // 가로 2단(접는 주보)이면 반쪽씩, 아니면 페이지 전체를 한 면으로
+    const halves = pageW > 700 ? [0, 1] : [null];
+    for (const half of halves) {
+      const hs =
+        half === null
+          ? spans
+          : spans.filter((t) => (t.left + t.w / 2 < pageW / 2) === (half === 0));
+      const byLine = new Map();
+      for (const t of hs) {
+        const k = Math.round(t.top / 8);
+        if (!byLine.has(k)) byLine.set(k, []);
+        byLine.get(k).push(t);
+      }
+      // ¶는 "칸 경계"가 아니라 "한 줄 안에서 글자가 멀리 떨어진 자리"일
+      // 뿐이다 — 그 줄에 한 칸만 글이 있으면 ¶가 아예 안 붙어서, 그 글이
+      // 1부 칸인지 2부 칸인지 알 길이 없어진다(2026-09-20 주보에서 2부
+      // 성가대 곡목 "[하나님 없이는]"이 1부 칸으로 넘어갔다). 그래서 각
+      // 조각이 가로로 어디에서 시작하는지를 함께 적어 둔다.
+      const lineCols = [];
+      const lines = [...byLine.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, sp]) => {
+          sp.sort((a, b) => a.left - b.left);
+          let s = '';
+          let prev = null;
+          const cols = [];
+          for (const t of sp) {
+            if (prev == null) cols.push(t.left);
+            else if (t.left - prev > 14) {
+              s += ' ¶ ';
+              cols.push(t.left);
+            } else s += ' ';
+            s += t.s;
+            prev = t.left + t.w;
+          }
+          lineCols.push(cols);
+          return s;
+        });
+      // 줄 배열에 얹어 둔다 — 쓰는 곳(예배 순서)만 꺼내 보고, 나머지는
+      // 예전처럼 글자만 다룬다.
+      lines.cols = lineCols;
+      faces.push(lines);
+    }
+  }
+  return faces;
+}
+
+function extractNoteLines(faces) {
+  // 괄호 빈칸 표준화: "( ¶ )", "(____)", "(   )" → "(____)"
+  const normBlank = (s) =>
+    s
+      .replace(/\(\s*[¶_\s.·]*\s*\)/g, '(____)')
+      .replace(/¶/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  let best = null;
+  for (const lines of faces) {
+    const nl = lines.map(normBlank);
+    const idxs = nl.map((s, i) => (/\(____\)/.test(s) ? i : -1)).filter((i) => i >= 0);
+    if (idxs.length && (!best || idxs.length > best.count)) {
+      const block = nl.slice(idxs[0], idxs[idxs.length - 1] + 1).filter((s) => s);
+      best = { count: idxs.length, block: block.slice(0, 30) };
+    }
+  }
+  if (best) {
+    console.log(`[설교노트] 괄호 채우기 ${best.count}칸 추출:`);
+    for (const l of best.block) console.log(`    ${l}`);
+  } else {
+    console.log('[설교노트] 괄호 채우기 문장을 찾지 못했습니다.');
+  }
+  return best ? best.block : [];
+}
+
+// "[나눔 질문]" 아래 "1. …" "2. …" 처럼 번호 매긴 문단을 뽑는다.
+// 줄 복원 단계에서 한 질문이 여러 줄로 쪼개져 있으므로, 번호로 시작하는
+// 줄을 새 질문으로 보고 그 다음 줄들은 앞 질문에 이어붙인다.
+function extractShareQuestions(faces) {
+  for (const lines of faces) {
+    const startIdx = lines.findIndex((l) => /나눔\s*질문/.test(l));
+    if (startIdx < 0) continue;
+    const rest = lines.slice(startIdx + 1).filter((s) => s.trim());
+    const qs = [];
+    for (const line of rest) {
+      if (/^\s*\d+\s*[.).]\s*/.test(line)) {
+        qs.push(line.trim());
+      } else if (qs.length) {
+        qs[qs.length - 1] += ` ${line.trim()}`;
+      }
+    }
+    const cleaned = qs
+      .map((q) => q.replace(/^\s*\d+\s*[.).]\s*/, '').replace(/\s+/g, ' ').trim())
+      .filter((q) => q.length > 3)
+      .slice(0, 10);
+    if (cleaned.length) {
+      console.log(`[설교노트] 나눔 질문 ${cleaned.length}개 추출:`);
+      for (const q of cleaned) console.log(`    ${q}`);
+      return cleaned;
+    }
+  }
+  console.log('[설교노트] 나눔 질문을 찾지 못했습니다.');
+  return [];
+}
