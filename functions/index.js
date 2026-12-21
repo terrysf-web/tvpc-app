@@ -177,6 +177,15 @@ export const notifyPrayerStarted = onDocumentUpdated(
     if (!before || !after) return;
     if (before.status === 'prayed' || after.status !== 'prayed') return;
 
+    // 연말 기도제목은 알리지 않는다. 목사님이 한 해 동안 한 사람씩
+    // 짚어 가시며 누르는 표시라, 알림이 가면 받는 분은 왜 몇 달 뒤에
+    // 울리는지 알 수 없고 목사님도 누를 때마다 신경 쓰시게 된다.
+    // (앱 안 '내가 보낸 기도'에는 '함께 기도 중'으로 그대로 보인다.)
+    if (after.kind === 'yearly') {
+      console.log('연말 기도제목이라 기도 시작 알림은 건너뜁니다.');
+      return;
+    }
+
     const token = String(after.deviceToken || '');
     if (!token) {
       console.log('보낸 기기의 알림 주소가 없어 건너뜁니다(앱 안에서는 상태로 보입니다).');
