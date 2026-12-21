@@ -335,8 +335,9 @@ export function useLatestBulletinWeekInfo(enabled: boolean): {
         if (cancelled || !docSnap) return;
         const next: LatestBulletinWeekInfo = {
           date: docSnap.id,
-          order: (docSnap.get('order') as BulletinOrderItem[] | undefined) ?? [],
-          serviceHeading: (docSnap.get('serviceHeading') as string | null | undefined) ?? null,
+          // 주보에서 예배 순서를 꺼내 쓰지 않는다(위 설명 참고)
+          order: [],
+          serviceHeading: null,
         };
         liveRef.current = true;
         setInfo(next);
@@ -445,21 +446,30 @@ export function useBulletin(
         setMeta({
           date,
           source: (docSnap.get('source') as string | undefined) ?? undefined,
-          noteLines: ((docSnap.get('noteLines') as string[] | undefined) ?? []).map(String),
-          order: (docSnap.get('order') as BulletinOrderItem[] | undefined) ?? [],
-          sermon: (docSnap.get('sermon') as BulletinSermon | null | undefined) ?? null,
-          serviceHeading: (docSnap.get('serviceHeading') as string | null | undefined) ?? null,
-          notices: (docSnap.get('notices') as BulletinNotice[] | undefined) ?? [],
-          familyNews: (docSnap.get('familyNews') as BulletinNotice[] | undefined) ?? [],
-          offering: (docSnap.get('offering') as BulletinOffering | null | undefined) ?? null,
-          duty: (docSnap.get('duty') as BulletinDutyTable[] | undefined) ?? [],
-          staff: (docSnap.get('staff') as BulletinStaff[] | undefined) ?? [],
-          dawnReadings: (docSnap.get('dawnReadings') as BulletinReading[] | undefined) ?? [],
-          dawnNote: (docSnap.get('dawnNote') as string | undefined) ?? '',
+          // 2026-12부터 주보는 PDF 원본 그대로만 보여준다. 주보 PDF에서
+          // 예배 순서·소식·헌금 표를 꺼내 쓰던 것을 그만두었다 — 글자의
+          // 좌표를 되짚어 칸을 맞히는 방식이라 서식이 조금만 바뀌어도
+          // 빗나갔고, 매번 사람이 먼저 발견해야 했다. 앱에 꼭 필요한
+          // 새벽예배 본문과 주일 성경봉독은 교회 홈페이지 게시판에서
+          // 가져온다(글이라 더듬을 것이 없다).
+          //
+          // 지난 주보 문서에는 아직 이 칸들이 남아 있지만, 주보 화면이
+          // 주마다 다르게 보이면 더 헷갈리므로 읽지 않는다.
+          noteLines: [],
+          order: [],
+          sermon: null,
+          serviceHeading: null,
+          notices: [],
+          familyNews: [],
+          offering: null,
+          duty: [],
+          staff: [],
+          dawnReadings: [],
+          dawnNote: '',
           restWeek: (docSnap.get('restWeek') as boolean | undefined) ?? false,
-          fridayReading: (docSnap.get('fridayReading') as BulletinReading | null | undefined) ?? null,
-          hymns: (docSnap.get('hymns') as BulletinHymn[] | undefined) ?? [],
-          scriptures: (docSnap.get('scriptures') as BulletinScripture[] | undefined) ?? [],
+          fridayReading: null,
+          hymns: [],
+          scriptures: [],
         });
       } catch {
         if (!cancelled) setMeta(null);
