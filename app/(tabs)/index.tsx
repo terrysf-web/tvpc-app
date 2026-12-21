@@ -563,6 +563,30 @@ export default function HomeScreen() {
         </View>
       </FadeInUp>
 
+      {/* 2-1. 연말에만 — 내년 기도제목. 종이 주보에 끼워 나눠드린 양식과 같은
+          것이라, 종이를 못 받으셨거나 잃어버리신 분이 여기서 내신다.
+          히어로 바로 아래 — 주보 공지를 보고 들어오신 분이 첫 화면에서
+          찾으시게. 12월·1월에만 보이고 지나면 저절로 사라진다. */}
+      {yearlySeason.open && (
+        <FadeInUp delay={60}>
+          <Pressable
+            style={styles.yearlyCard}
+            onPress={() => router.push('/pray-request?kind=yearly')}
+          >
+            <View style={styles.yearlyChip}>
+              <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목 내기</Text>
+              <Text style={styles.yearlySub} numberOfLines={1}>
+                {yearlySeason.deadline}까지 · 목사님이 한 해 동안 함께 기도합니다
+              </Text>
+            </View>
+            <Text style={styles.yearlyArrow}>›</Text>
+          </Pressable>
+        </FadeInUp>
+      )}
+
       {/* 3. 오늘의 한눈에 — 4열 빠른 메뉴 */}
       <FadeInUp delay={80}>
         <Text style={styles.sectionTitle}>
@@ -628,7 +652,9 @@ export default function HomeScreen() {
         </FadeInUp>
       )}
 
-      {/* 5. 최근 설교 — 주일에는 예배(온라인 예배)와 겹쳐 보여 숨긴다 */}
+      {/* 5. 최근 설교 — 주일에는 예배(온라인 예배)와 겹쳐 보여 숨긴다.
+          맨 아래에 둔다 — 홈에서 가장 자주 쓰는 오늘의 말씀·다가오는 일정이
+          먼저 보여야 해서. */}
       {featured && !isSunday && (
         <FadeInUp delay={160}>
           <Text style={styles.sectionTitle}>최근 설교</Text>
@@ -665,26 +691,6 @@ export default function HomeScreen() {
                 <Play size={17} color={colors.primary} fill={colors.primary} strokeWidth={0} />
               </View>
             </PhotoSlot>
-          </Pressable>
-        </FadeInUp>
-      )}
-      {/* 6. 연말에만 — 내년 기도제목. 종이 주보에 끼워 나눠드린 양식과 같은
-          것이라, 종이를 못 받으셨거나 잃어버리신 분이 여기서 내신다.
-          날마다 보는 말씀·설교를 밀어내지 않게 맨 아래에 한 줄로 두었고,
-          더보기에도 같은 자리가 있다. 12월·1월에만 보이고 지나면 사라진다. */}
-      {yearlySeason.open && (
-        <FadeInUp delay={200}>
-          <Pressable
-            style={styles.yearlyBar}
-            onPress={() => router.push('/pray-request?kind=yearly')}
-          >
-            <View style={styles.yearlyChip}>
-              <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
-            </View>
-            <Text style={styles.yearlyBarText} numberOfLines={1}>
-              {yearlySeason.year}년 기도제목 내기
-            </Text>
-            <Text style={styles.yearlyArrow}>›</Text>
           </Pressable>
         </FadeInUp>
       )}
@@ -737,7 +743,9 @@ const styles = StyleSheet.create({
   },
 
   heroWrap: { borderRadius: 22, marginBottom: 8 },
-  hero: { borderRadius: 22, minHeight: 203, padding: 18, justifyContent: 'space-between' },
+  // 높이·글씨를 한 단계씩 줄였다 — 그만큼을 연말 기도제목 줄이 쓰고,
+  // 날마다 보는 다가오는 일정·최근 설교는 내려가지 않는다.
+  hero: { borderRadius: 22, minHeight: 178, padding: 16, justifyContent: 'space-between' },
   heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   heroBadge: {
     backgroundColor: 'rgba(10,26,52,0.45)',
@@ -758,7 +766,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...textShadow,
   },
-  heroBottom: { marginTop: 9 },
+  heroBottom: { marginTop: 7 },
   heroTextPanelDark: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(10,22,44,0.52)',
@@ -769,9 +777,9 @@ const styles = StyleSheet.create({
   },
   heroRef: {
     fontFamily: font.bold,
-    fontSize: 13,
+    fontSize: 12.5,
     color: 'rgba(255,255,255,0.85)',
-    marginBottom: 8,
+    marginBottom: 6,
     ...textShadow,
   },
   // 안식 주간 안내 — 본문 표기 바로 위에 작게
@@ -785,20 +793,20 @@ const styles = StyleSheet.create({
   heroRestNoteDark: { color: colors.primary },
   heroVerse: {
     fontFamily: font.extraBold,
-    fontSize: 21.5,
-    lineHeight: 31,
+    fontSize: 19.5,
+    lineHeight: 28,
     color: '#FFFFFF',
-    marginBottom: 9,
+    marginBottom: 8,
     ...textShadow,
   },
   heroBtn: {
     alignSelf: 'flex-start',
     backgroundColor: '#FFFFFF',
     borderRadius: 11,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
   },
-  heroBtnText: { fontFamily: font.bold, fontSize: 13.5, color: colors.primary },
+  heroBtnText: { fontFamily: font.bold, fontSize: 13, color: colors.primary },
   heroBtnRow: { flexDirection: 'row', gap: 9 },
   // 설교를 듣는 동안 나오는 진행 막대 (홈 카드 안)
   heroPlayRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 9 },
@@ -860,26 +868,28 @@ const styles = StyleSheet.create({
   heroBtnGhostText: { color: '#FFFFFF' },
   sundayTimes: {
     fontFamily: font.medium,
-    fontSize: 13,
+    fontSize: 12.5,
     color: 'rgba(255,255,255,0.9)',
-    marginBottom: 14,
+    marginBottom: 11,
     ...textShadow,
   },
 
   // 연말 기도제목 카드 — 종이 양식과 같은 짙은 초록·미색
-  yearlyBar: {
+  yearlyCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
     backgroundColor: '#FBFAF4',
     borderWidth: 1,
     borderColor: '#D9D6C6',
     borderRadius: 14,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    marginTop: 18,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    marginTop: 4,
+    marginBottom: 14,
   },
-  yearlyBarText: { flex: 1, fontFamily: font.bold, fontSize: 14, color: '#38513F' },
+  yearlyLabel: { fontFamily: font.bold, fontSize: 14.5, color: '#38513F' },
+  yearlySub: { fontFamily: font.regular, fontSize: 12, color: '#6E7A68', marginTop: 2 },
   yearlyChip: {
     backgroundColor: '#38513F',
     borderRadius: 8,
