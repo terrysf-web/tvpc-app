@@ -54,10 +54,29 @@ export function postText(html) {
   return fromView.length > m.length ? fromView : m;
 }
 
-/** 제목에서 그 주의 기준 연·월을 집는다 ("2026년 12월 넷째주(…)") */
+/**
+ * 제목에서 그 주의 기준 연·월을 집는다.
+ *
+ * 앞머리의 "2026년 12월"이 늘 맞지는 않는다 — 달 끝자락 주는 11월 글인데
+ * 날짜는 12월이다("2026년 11월 다섯째주(12월 1일~5일)"). 괄호 안이 달을
+ * 먼저 말하면 그쪽이 그 주의 시작이다. 괄호가 날짜부터 시작하면
+ * ("…넷째주(29~2027년 1월 2일)") 앞머리 달이 맞다.
+ */
 export function weekContext(title) {
   const m = String(title).match(/(\d{4})년\s*(\d{1,2})월/);
-  return m ? { year: Number(m[1]), month: Number(m[2]) } : null;
+  if (!m) return null;
+  let year = Number(m[1]);
+  let month = Number(m[2]);
+  const paren = String(title).match(/\(([^)]*)\)/)?.[1] ?? '';
+  const head = paren.match(/^\s*(?:(\d{4})년\s*)?(\d{1,2})월/);
+  if (head) {
+    const pm = Number(head[2]);
+    // 괄호 안 달이 앞머리 달보다 작으면 해가 넘어간 것이다 (12월 글의 1월 주)
+    if (head[1]) year = Number(head[1]);
+    else if (pm < month) year += 1;
+    month = pm;
+  }
+  return { year, month };
 }
 
 /** 제목만으로 그 주 전체가 안식주간인지 ("… 는 안식주간입니다.") */
