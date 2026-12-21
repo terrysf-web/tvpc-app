@@ -581,29 +581,6 @@ export default function HomeScreen() {
         </View>
       </FadeInUp>
 
-      {/* 3-1. 연말에만 — 내년 기도제목. 종이 주보에 끼워 나눠드린 양식과
-          같은 것이라, 종이를 못 받으셨거나 잃어버리신 분이 여기서 내신다.
-          12월·1월에만 보이고 지나면 저절로 사라진다. */}
-      {yearlySeason.open && (
-        <FadeInUp delay={100}>
-          <Pressable
-            style={[styles.yearlyCard, shadows.card]}
-            onPress={() => router.push('/pray-request?kind=yearly')}
-          >
-            <View style={styles.yearlyChip}>
-              <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목 내기</Text>
-              <Text style={styles.yearlySub}>
-                {yearlySeason.deadline}까지 · 목사님이 한 해 동안 함께 기도해 주십니다
-              </Text>
-            </View>
-            <Text style={styles.yearlyArrow}>›</Text>
-          </Pressable>
-        </FadeInUp>
-      )}
-
       {/* 4. 다가오는 일정 */}
       {nextEvent && (
         <FadeInUp delay={120}>
@@ -688,6 +665,26 @@ export default function HomeScreen() {
                 <Play size={17} color={colors.primary} fill={colors.primary} strokeWidth={0} />
               </View>
             </PhotoSlot>
+          </Pressable>
+        </FadeInUp>
+      )}
+      {/* 6. 연말에만 — 내년 기도제목. 종이 주보에 끼워 나눠드린 양식과 같은
+          것이라, 종이를 못 받으셨거나 잃어버리신 분이 여기서 내신다.
+          날마다 보는 말씀·설교를 밀어내지 않게 맨 아래에 한 줄로 두었고,
+          더보기에도 같은 자리가 있다. 12월·1월에만 보이고 지나면 사라진다. */}
+      {yearlySeason.open && (
+        <FadeInUp delay={200}>
+          <Pressable
+            style={styles.yearlyBar}
+            onPress={() => router.push('/pray-request?kind=yearly')}
+          >
+            <View style={styles.yearlyChip}>
+              <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
+            </View>
+            <Text style={styles.yearlyBarText} numberOfLines={1}>
+              {yearlySeason.year}년 기도제목 내기
+            </Text>
+            <Text style={styles.yearlyArrow}>›</Text>
           </Pressable>
         </FadeInUp>
       )}
@@ -870,27 +867,26 @@ const styles = StyleSheet.create({
   },
 
   // 연말 기도제목 카드 — 종이 양식과 같은 짙은 초록·미색
-  yearlyCard: {
+  yearlyBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: '#FBFAF4',
     borderWidth: 1,
     borderColor: '#D9D6C6',
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 20,
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    marginTop: 18,
   },
+  yearlyBarText: { flex: 1, fontFamily: font.bold, fontSize: 14, color: '#38513F' },
   yearlyChip: {
     backgroundColor: '#38513F',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  yearlyChipText: { fontFamily: font.bold, fontSize: 13, color: '#FFFFFF', letterSpacing: 0.5 },
-  yearlyLabel: { fontFamily: font.bold, fontSize: 15, color: '#38513F' },
-  yearlySub: { fontFamily: font.regular, fontSize: 12.5, color: '#6E7A68', marginTop: 3 },
+  yearlyChipText: { fontFamily: font.bold, fontSize: 12, color: '#FFFFFF', letterSpacing: 0.5 },
   yearlyArrow: { fontFamily: font.bold, fontSize: 20, color: '#A8B5A4', marginTop: -2 },
   sectionTitle: {
     fontFamily: font.extraBold,
