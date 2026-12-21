@@ -124,6 +124,14 @@ export const notifyPrayerRequest = onDocumentCreated(
     const db = getFirestore();
     const req = snap.data();
 
+    // 연말 기도제목은 한 해 치가 며칠 사이에 몰려 들어온다. 한 건마다
+    // 울리면 목사님 전화기가 쉬지 않으므로 알림을 보내지 않는다.
+    // 대신 앱의 기도요청함에 "2027년 기도제목" 칸으로 쌓여 있다.
+    if (req.kind === 'yearly') {
+      console.log('연말 기도제목이라 즉시 알림은 건너뜁니다.');
+      return;
+    }
+
     const pastorsSnap = await db.collection('admins').where('role', '==', 'pastor').get();
     const emails = pastorsSnap.docs
       .map((d) => String(d.data().email || d.id).toLowerCase())

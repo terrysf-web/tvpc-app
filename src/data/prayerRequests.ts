@@ -31,6 +31,14 @@ export interface PrayerRequest {
   /** 보낸 분이 나중에 전해온 응답 나눔 */
   answer?: string | null;
   answeredAt?: number | null;
+  /**
+   * 'yearly' — 연말에 받는 "내년 한 해 기도제목". 보통 기도요청과 섞이면
+   * 목사님이 한 해 내내 기도하실 목록을 따로 보기 어려워 구분해 둔다.
+   * 예전 요청에는 이 값이 없다(= 'normal').
+   */
+  kind?: 'normal' | 'yearly';
+  /** kind가 'yearly'일 때 그 기도가 가리키는 해 (예: 2027) */
+  year?: number | null;
 }
 
 /** 이 기기에서 보낸 기도 — 보낸 분에게만 보이는 내 기록 */
@@ -43,6 +51,8 @@ export interface MyPrayer {
   prayedAt: number | null;
   answer: string | null;
   answeredAt: number | null;
+  kind?: 'normal' | 'yearly';
+  year?: number | null;
 }
 
 const MINE_KEY = 'tvpc.myPrayers';
@@ -109,7 +119,17 @@ function requireDb() {
   return db;
 }
 
-export async function submitPrayerRequest(name: string, text: string): Promise<string> {
+/**
+ * 기도 제목 보내기.
+ * opts.kind가 'yearly'면 연말에 받는 "내년 기도제목"으로 들어간다 —
+ * 목사님 기도요청함에서 따로 모아 보이고, 즉시 알림은 보내지 않는다
+ * (연말에 몰려 들어오면 전화기가 계속 울린다).
+ */
+export async function submitPrayerRequest(
+  name: string,
+  text: string,
+  opts: { kind?: 'normal' | 'yearly'; year?: number } = {},
+): Promise<string> {
   const db = requireDb();
   await ensureAnonymousAuth();
   // 아이디는 보낸 기기만 알고 있어야 하므로 짐작할 수 없게 만든다
@@ -123,6 +143,8 @@ export async function submitPrayerRequest(name: string, text: string): Promise<s
     createdAt,
     status: 'new',
     prayedAt: null,
+    kind: opts.kind ?? 'normal',
+    year: opts.year ?? null,
     // 목사님이 기도를 시작하시면 이 기기 한 대에만 알림을 보내기 위한 주소.
     // 알림을 켜지 않았으면 비어 있고, 그래도 앱 안에서는 상태로 확인할 수 있다.
     deviceToken: savedPushToken(),
@@ -137,6 +159,8 @@ export async function submitPrayerRequest(name: string, text: string): Promise<s
       prayedAt: null,
       answer: null,
       answeredAt: null,
+      kind: opts.kind ?? 'normal',
+      year: opts.year ?? null,
     },
     ...readMine(),
   ]);
@@ -172,4 +196,23 @@ export async function setPrayerRequestStatus(id: string, status: 'new' | 'prayed
 
 export async function removePrayerRequest(id: string): Promise<void> {
   await deleteDoc(doc(requireDb(), 'prayerRequests', id));
+}
+
+/**
+ * 연말 기도제목 철 — 연말에 "내년 한 해 기도제목"을 받아, 목사님이 새해
+ * 동안 틈나는 대로 한 사람씩 기도해 주신다. 종이 주보로 받던 것을 앱에서도
+ * 받는다.
+ *
+ * 12월이면 다음 해를, 1월이면 그 해를 가리킨다. open은 홈·더보기에 안내
+ * 카드를 띄울 기간일 뿐이고, 보내기 자체는 늦게 내시는 분을 위해 막지 않는다.
+ */
+export function yearlyPrayerSeason(now: Date = new Date()): {
+  year: number;
+  open: boolean;
+  deadline: string;
+} {
+  const m = now.getMonth() + 1;
+  const y = now.getFullYear();
+  const year = m === 12 ? y + 1 : y;
+  return { year, open: m === 12 || m === 1, deadline: `${year - 1}년 12월 31일` };
 }

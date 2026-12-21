@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -19,6 +19,7 @@ import {
   refreshMyPrayers,
   submitPrayerAnswer,
   submitPrayerRequest,
+  yearlyPrayerSeason,
 } from '../src/data/prayerRequests';
 import { colors, font, shadows } from '../src/theme';
 
@@ -49,6 +50,8 @@ export default function PrayRequestScreen() {
   const memberChecking = memberState === 'loading' || adminChecking;
   const [name, setName] = useState('');
   const [text, setText] = useState('');
+  // 연말 기도제목은 종이 양식 그대로 1~5번 줄로 받는다
+  const [lines, setLines] = useState<string[]>(['', '', '', '', '']);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -90,6 +93,12 @@ export default function PrayRequestScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [member?.name]);
 
+  // 연말 기도제목으로 들어왔는지 — 더보기·홈의 "내년 기도제목" 카드가
+  // ?kind=yearly 로 보낸다. 같은 화면을 쓰되 안내 글과 저장 분류만 달라진다.
+  const params = useLocalSearchParams<{ kind?: string }>();
+  const isYearly = params.kind === 'yearly';
+  const season = yearlyPrayerSeason();
+
   const send = async () => {
     // 목사님이 기도 대상을 부르며 기도하시길 원해 이름을 꼭 받는다 —
     // 이전엔 비워두면 익명으로 보냈지만, 이제 이름은 필수다.
@@ -97,14 +106,24 @@ export default function PrayRequestScreen() {
       setErr('이름을 적어주세요.');
       return;
     }
-    if (!text.trim()) {
-      setErr('기도 제목을 적어주세요.');
+    // 연말 양식은 1~5번 중 적으신 줄만 모아 번호를 다시 매긴다.
+    // 2·4번만 적으셔도 목사님께는 1·2번으로 가지런히 보인다.
+    const filled = lines.map((l) => l.trim()).filter(Boolean);
+    const body = isYearly
+      ? filled.map((l, i) => `${i + 1}. ${l}`).join('\n')
+      : text.trim();
+    if (!body) {
+      setErr(isYearly ? '기도 제목을 한 가지 이상 적어주세요.' : '기도 제목을 적어주세요.');
       return;
     }
     setErr(null);
     setBusy(true);
     try {
-      await submitPrayerRequest(name, text);
+      await submitPrayerRequest(
+        name,
+        body,
+        isYearly ? { kind: 'yearly', year: season.year } : {},
+      );
       setMine(getMyPrayers());
       setDone(true);
     } catch {
@@ -119,7 +138,7 @@ export default function PrayRequestScreen() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <OverlayHeader title="함께기도해요" />
+      <OverlayHeader title={isYearly ? `${season.year}년 기도제목` : '함께기도해요'} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {memberChecking ? (
           <View style={[styles.card, shadows.card]}>
@@ -150,9 +169,14 @@ export default function PrayRequestScreen() {
         ) : done ? (
           <View style={[styles.card, shadows.card, { alignItems: 'center' }]}>
             <Text style={styles.doneEmoji}>🙏</Text>
-            <Text style={styles.doneTitle}>목사님께 전달되었습니다</Text>
+            <Text style={styles.doneTitle}>
+              {isYearly ? `${season.year}년 기도제목이 제출되었습니다` : '목사님께 전달되었습니다'}
+            </Text>
             <Text style={styles.hint}>
-              소중한 기도 제목을 나눠주셔서 감사합니다.{'\n'}목사님이 함께 기도합니다.
+              소중한 기도 제목을 나눠주셔서 감사합니다.{'\n'}
+              {isYearly
+                ? `목사님이 ${season.year}년 한 해 동안 틈나는 대로 함께 기도합니다.`
+                : '목사님이 함께 기도합니다.'}
             </Text>
             <Pressable style={styles.sendBtn} onPress={() => router.back()}>
               <Text style={styles.sendBtnText}>닫기</Text>
@@ -160,34 +184,92 @@ export default function PrayRequestScreen() {
           </View>
         ) : (
           <View style={[styles.card, shadows.card]}>
-            <Text style={styles.hint}>
-              목사님께 나누고 싶은 기도 제목이나 마음의 짐이 있다면 편하게
-              적어주세요. 목사님만 볼 수 있습니다.
-            </Text>
-            <Text style={styles.fieldLabel}>이름</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={(t) => setName(sanitizeName(t))}
-              placeholder="예: 김성도"
-              placeholderTextColor={colors.faint}
-            />
-            <Text style={styles.fieldLabel}>기도 제목</Text>
-            <TextInput
-              style={[styles.input, styles.inputMulti]}
-              value={text}
-              onChangeText={setText}
-              placeholder="편하게 적어주세요."
-              placeholderTextColor={colors.faint}
-              multiline
-            />
+            {isYearly ? (
+              // 종이 주보에 끼워 나눠드린 양식 그대로 — 머리글, 이름(가정),
+              // 1~5번 줄, 그리고 맨 아래 말씀. 교인이 종이와 같은 것임을
+              // 한눈에 알아보시게 생김새를 맞췄다.
+              <View style={styles.paper}>
+                <Text style={styles.paperYear}>{season.year}</Text>
+                <Text style={styles.paperTitle}>기 도 제 목</Text>
+                <View style={styles.paperRule}>
+                  <View style={styles.paperRuleLine} />
+                  <View style={styles.paperRuleDot} />
+                  <View style={styles.paperRuleLine} />
+                </View>
+                <Text style={styles.paperChurch}>뿌리 깊은 교회</Text>
+
+                <Text style={styles.paperLabel}>이름(가정)</Text>
+                <TextInput
+                  style={styles.paperInput}
+                  value={name}
+                  onChangeText={(t) => setName(sanitizeName(t))}
+                  placeholder="예: 김성도 집사 가정"
+                  placeholderTextColor={colors.faint2}
+                />
+
+                {lines.map((line, i) => (
+                  <View key={i} style={styles.paperRow}>
+                    <View style={styles.paperNum}>
+                      <Text style={styles.paperNumText}>{i + 1}</Text>
+                    </View>
+                    <TextInput
+                      style={[styles.paperInput, styles.paperRowInput]}
+                      value={line}
+                      onChangeText={(t) =>
+                        setLines((prev) => prev.map((v, j) => (j === i ? t : v)))
+                      }
+                      placeholder={i === 0 ? '예: 가정에 믿음의 뿌리가 깊어지도록' : ''}
+                      placeholderTextColor={colors.faint2}
+                      multiline
+                    />
+                  </View>
+                ))}
+
+                <Text style={styles.paperVerse}>
+                  그 안에 뿌리를 박으며 세움을 받아 · 골 2:7
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.hint}>
+                  목사님께 나누고 싶은 기도 제목이나 마음의 짐이 있다면 편하게
+                  적어주세요. 목사님만 볼 수 있습니다.
+                </Text>
+                <Text style={styles.fieldLabel}>이름</Text>
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={(t) => setName(sanitizeName(t))}
+                  placeholder="예: 김성도"
+                  placeholderTextColor={colors.faint}
+                />
+                <Text style={styles.fieldLabel}>기도 제목</Text>
+                <TextInput
+                  style={[styles.input, styles.inputMulti]}
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="편하게 적어주세요."
+                  placeholderTextColor={colors.faint}
+                  multiline
+                />
+              </>
+            )}
+            {isYearly ? (
+              <Text style={styles.paperNote}>
+                {season.deadline}까지 내시면 목사님이 {season.year}년 한 해 동안
+                틈나는 대로 이름을 부르며 함께 기도해 주십니다. 다섯 가지를 다
+                채우지 않으셔도 됩니다. 목사님만 볼 수 있습니다.
+              </Text>
+            ) : null}
             {err ? <Text style={styles.error}>{err}</Text> : null}
             <Pressable
               style={[styles.sendBtn, busy && { opacity: 0.6 }]}
               onPress={send}
               disabled={busy}
             >
-              <Text style={styles.sendBtnText}>{busy ? '보내는 중…' : '목사님께 보내기'}</Text>
+              <Text style={styles.sendBtnText}>
+                {busy ? '보내는 중…' : isYearly ? '목사님께 제출하기' : '목사님께 보내기'}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -297,6 +379,12 @@ export default function PrayRequestScreen() {
     </KeyboardAvoidingView>
   );
 }
+
+/** 종이 양식의 색 — 짙은 초록 글씨, 금빛 구분점, 미색 바탕 */
+const PAPER_INK = '#38513F';
+const PAPER_GOLD = '#B08D4F';
+const PAPER_BG = '#FBFAF4';
+const PAPER_LINE = '#D9D6C6';
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.screenBg },
@@ -437,6 +525,97 @@ const styles = StyleSheet.create({
   },
   sendBtnText: { fontFamily: font.bold, fontSize: 15, color: '#FFFFFF' },
   error: { marginBottom: 10, fontFamily: font.medium, fontSize: 13, color: colors.heartActive },
+  // ── 연말 기도제목 양식 (종이 주보에 끼워 나눠드린 것과 같은 생김새)
+  paper: {
+    borderWidth: 1,
+    borderColor: PAPER_LINE,
+    borderRadius: 4,
+    backgroundColor: PAPER_BG,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 14,
+    marginBottom: 16,
+  },
+  paperYear: {
+    fontFamily: font.bold,
+    fontSize: 30,
+    letterSpacing: 7,
+    color: PAPER_INK,
+    textAlign: 'center',
+    marginLeft: 7, // 자간이 끝 글자 뒤에도 붙어서 가운데가 왼쪽으로 밀린 만큼
+  },
+  paperTitle: {
+    fontFamily: font.bold,
+    fontSize: 19,
+    letterSpacing: 2,
+    color: PAPER_INK,
+    textAlign: 'center',
+    marginTop: 6,
+    marginLeft: 2,
+  },
+  paperRule: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+  paperRuleLine: { width: 46, height: 1, backgroundColor: PAPER_GOLD },
+  paperRuleDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: PAPER_GOLD,
+    marginHorizontal: 7,
+  },
+  paperChurch: {
+    fontFamily: font.medium,
+    fontSize: 13,
+    letterSpacing: 2,
+    color: PAPER_INK,
+    textAlign: 'center',
+    marginTop: 9,
+    marginLeft: 2,
+  },
+  paperLabel: {
+    fontFamily: font.medium,
+    fontSize: 12.5,
+    color: PAPER_INK,
+    marginTop: 20,
+    marginBottom: 6,
+  },
+  paperInput: {
+    borderBottomWidth: 1,
+    borderBottomColor: PAPER_LINE,
+    paddingHorizontal: 2,
+    paddingTop: 6,
+    paddingBottom: 7,
+    fontFamily: font.regular,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: colors.body,
+  },
+  paperRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 14 },
+  paperNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: PAPER_INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 5,
+    marginRight: 10,
+  },
+  paperNumText: { fontFamily: font.bold, fontSize: 12, color: '#FFFFFF' },
+  paperRowInput: { flex: 1, minHeight: 36, textAlignVertical: 'top' },
+  paperVerse: {
+    fontFamily: font.regular,
+    fontSize: 12,
+    color: PAPER_INK,
+    textAlign: 'center',
+    marginTop: 22,
+  },
+  paperNote: {
+    fontFamily: font.regular,
+    fontSize: 12.5,
+    lineHeight: 19,
+    color: colors.muted,
+    marginBottom: 14,
+  },
   doneEmoji: { fontSize: 40, marginBottom: 10 },
   doneTitle: { fontFamily: font.extraBold, fontSize: 17, color: colors.title, marginBottom: 8 },
 });

@@ -16,6 +16,7 @@ import {
   type PrayerRequest,
   removePrayerRequest,
   setPrayerRequestStatus,
+  yearlyPrayerSeason,
 } from '../src/data/prayerRequests';
 import { colors, font, shadows } from '../src/theme';
 
@@ -33,9 +34,20 @@ function fmtWhen(t: number): string {
 export default function PrayInboxScreen() {
   const { role, checking } = useAdminAuth();
   const [rows, setRows] = useState<PrayerRequest[] | null>(null);
+  // 연말 기도제목은 한 해 치가 한꺼번에 들어와 평소 기도요청을 덮어버린다.
+  // 그래서 같은 함 안에서 칸만 나눠 보여준다.
+  const [tab, setTab] = useState<'normal' | 'yearly'>('normal');
+  const all = rows ?? [];
+  const yearly = all.filter((r) => r.kind === 'yearly');
+  const normal = all.filter((r) => r.kind !== 'yearly');
+  const shown = tab === 'yearly' ? yearly : normal;
+  // 올해 받는 기도제목이 몇 년도 것인지 — 칸 이름에 쓴다
+  const yearlyYear = yearly[0]?.year ?? yearlyPrayerSeason().year;
 
   const reload = useCallback(() => {
-    getPrayerRequests().then(setRows).catch(() => setRows([]));
+    // 연말에는 기도제목이 한꺼번에 들어와 평소 기도요청을 100건 밖으로
+    // 밀어낼 수 있어 넉넉히 가져온다.
+    getPrayerRequests(300).then(setRows).catch(() => setRows([]));
   }, []);
   useEffect(() => {
     if (role === 'pastor') reload();
@@ -68,19 +80,41 @@ export default function PrayInboxScreen() {
     <View style={styles.screen}>
       <OverlayHeader title="기도요청함" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {role === 'pastor' && yearly.length > 0 && (
+          <View style={styles.tabRow}>
+            {([
+              { key: 'normal' as const, label: '함께기도해요', n: normal.length },
+              { key: 'yearly' as const, label: `${yearlyYear}년 기도제목`, n: yearly.length },
+            ]).map((t) => (
+              <Pressable
+                key={t.key}
+                style={[styles.tab, tab === t.key && styles.tabOn]}
+                onPress={() => setTab(t.key)}
+              >
+                <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>
+                  {t.label} {t.n}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
         {checking || (role === 'pastor' && rows === null) ? (
           <ActivityIndicator style={{ marginTop: 50 }} color={colors.primary} />
         ) : role !== 'pastor' ? (
           <View style={[styles.card, shadows.card]}>
             <Text style={styles.emptyText}>목회자 계정으로 로그인해야 볼 수 있습니다.</Text>
           </View>
-        ) : rows && rows.length === 0 ? (
+        ) : shown.length === 0 ? (
           <View style={[styles.card, shadows.card, { alignItems: 'center' }]}>
             <HeartHandshake size={26} color={colors.faint2} strokeWidth={1.7} />
-            <Text style={styles.emptyText}>아직 도착한 기도요청이 없습니다.</Text>
+            <Text style={styles.emptyText}>
+              {tab === 'yearly'
+                ? `아직 도착한 ${yearlyYear}년 기도제목이 없습니다.`
+                : '아직 도착한 기도요청이 없습니다.'}
+            </Text>
           </View>
         ) : (
-          (rows ?? []).map((r) => (
+          shown.map((r) => (
             <View
               key={r.id}
               style={[
@@ -122,7 +156,9 @@ export default function PrayInboxScreen() {
           ))
         )}
         <Text style={styles.hint}>
-          교인들이 "함께기도해요"로 보낸 기도요청입니다. 목회자만 볼 수 있습니다.
+          {tab === 'yearly'
+            ? `교인들이 앱으로 낸 ${yearlyYear}년 기도제목입니다. 종이로 내신 분은 여기에 없습니다. 목회자만 볼 수 있습니다.`
+            : '교인들이 "함께기도해요"로 보낸 기도요청입니다. 목회자만 볼 수 있습니다.'}
         </Text>
       </ScrollView>
     </View>
@@ -130,6 +166,17 @@ export default function PrayInboxScreen() {
 }
 
 const styles = StyleSheet.create({
+  tabRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  tab: {
+    flex: 1,
+    borderRadius: 999,
+    backgroundColor: colors.card,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  tabOn: { backgroundColor: '#38513F' },
+  tabText: { fontFamily: font.bold, fontSize: 13, color: colors.muted2 },
+  tabTextOn: { color: '#FFFFFF' },
   answerBox: {
     marginTop: 12,
     borderLeftWidth: 3,

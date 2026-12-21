@@ -22,6 +22,7 @@ import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { useLatestBulletinWeekInfo } from '../../src/data/bulletin';
 import { useClockTick, useEvents, useSermons, useTodayVerse } from '../../src/data/hooks';
 import { useServices } from '../../src/data/services';
+import { yearlyPrayerSeason } from '../../src/data/prayerRequests';
 import { churchInfo } from '../../src/churchInfo';
 import { sundayPhase } from '../../src/churchTime';
 import {
@@ -87,6 +88,8 @@ function todayLabel(): string {
 
 export default function HomeScreen() {
   const router = useRouter();
+  // 연말 기도제목 철인지 — 12월·1월에만 카드를 띄운다
+  const yearlySeason = yearlyPrayerSeason();
   const insets = useSafeAreaInsets();
   // 시간이 흐르면(오후 → 저녁) 인사말·배경이 저절로 바뀌도록 1분마다 갱신
   useClockTick();
@@ -578,6 +581,29 @@ export default function HomeScreen() {
         </View>
       </FadeInUp>
 
+      {/* 3-1. 연말에만 — 내년 기도제목. 종이 주보에 끼워 나눠드린 양식과
+          같은 것이라, 종이를 못 받으셨거나 잃어버리신 분이 여기서 내신다.
+          12월·1월에만 보이고 지나면 저절로 사라진다. */}
+      {yearlySeason.open && (
+        <FadeInUp delay={100}>
+          <Pressable
+            style={[styles.yearlyCard, shadows.card]}
+            onPress={() => router.push('/pray-request?kind=yearly')}
+          >
+            <View style={styles.yearlyChip}>
+              <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목 내기</Text>
+              <Text style={styles.yearlySub}>
+                {yearlySeason.deadline}까지 · 목사님이 한 해 동안 함께 기도해 주십니다
+              </Text>
+            </View>
+            <Text style={styles.yearlyArrow}>›</Text>
+          </Pressable>
+        </FadeInUp>
+      )}
+
       {/* 4. 다가오는 일정 */}
       {nextEvent && (
         <FadeInUp delay={120}>
@@ -843,6 +869,29 @@ const styles = StyleSheet.create({
     ...textShadow,
   },
 
+  // 연말 기도제목 카드 — 종이 양식과 같은 짙은 초록·미색
+  yearlyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FBFAF4',
+    borderWidth: 1,
+    borderColor: '#D9D6C6',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 20,
+  },
+  yearlyChip: {
+    backgroundColor: '#38513F',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  yearlyChipText: { fontFamily: font.bold, fontSize: 13, color: '#FFFFFF', letterSpacing: 0.5 },
+  yearlyLabel: { fontFamily: font.bold, fontSize: 15, color: '#38513F' },
+  yearlySub: { fontFamily: font.regular, fontSize: 12.5, color: '#6E7A68', marginTop: 3 },
+  yearlyArrow: { fontFamily: font.bold, fontSize: 20, color: '#A8B5A4', marginTop: -2 },
   sectionTitle: {
     fontFamily: font.extraBold,
     fontSize: 15.5,

@@ -28,6 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { churchInfo } from '../../src/churchInfo';
 import { useAdminAuth } from '../../src/data/admin';
+import { yearlyPrayerSeason } from '../../src/data/prayerRequests';
 import { canAddToHome, deviceKind, isStandalone, openInstallGuide } from '../../src/installPrompt';
 import { openExternal } from '../../src/links';
 import { NOTIFICATION_TOPICS, usePushNotifications } from '../../src/push';
@@ -52,6 +53,8 @@ export default function MoreScreen() {
   const push = usePushNotifications();
   // 긴급 공지·기도요청함 바로가기 — 역할에 맞는 기기에만 보인다
   const { isAdmin, role } = useAdminAuth();
+  // 연말 기도제목 철인지 — 12월·1월에만 카드를 띄운다
+  const yearlySeason = yearlyPrayerSeason();
   // 이미 홈 화면 앱으로 열었거나 설치할 방법이 없는 브라우저면 이 줄은 뺀다.
   // 컴퓨터에서는 '바탕화면에 설치하기'로 말을 바꾼다.
   const menu = MENU.filter((m) => m.key !== 'install' || (!isStandalone() && canAddToHome())).map(
@@ -185,6 +188,27 @@ export default function MoreScreen() {
             <Text style={styles.inboxSub}>교인들이 보낸 기도 제목 보기</Text>
           </View>
           <ChevronRight size={18} color="#9CC3A9" strokeWidth={2} />
+        </Pressable>
+      )}
+
+      {/* 연말에만 — 내년 기도제목 받기. 종이 주보에 끼워 나눠드린 양식과
+          같은 것이라, 종이를 못 받으셨거나 잃어버리신 분이 앱에서 내신다.
+          12월·1월에만 보이고 지나면 저절로 사라진다. */}
+      {yearlySeason.open && (
+        <Pressable
+          style={[styles.yearlyCard, shadows.card]}
+          onPress={() => router.push('/pray-request?kind=yearly')}
+        >
+          <View style={styles.yearlyChip}>
+            <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목 내기</Text>
+            <Text style={styles.yearlySub}>
+              {yearlySeason.deadline}까지 · 목사님이 한 해 동안 함께 기도해 주십니다
+            </Text>
+          </View>
+          <ChevronRight size={18} color="#A8B5A4" strokeWidth={2} />
         </Pressable>
       )}
 
@@ -339,6 +363,28 @@ const styles = StyleSheet.create({
   alertLabel: { fontFamily: font.bold, fontSize: 14.5, color: '#8F3B33' },
   alertSub: { marginTop: 1, fontFamily: font.regular, fontSize: 12, color: '#B07068' },
 
+  // 연말 기도제목 카드 — 종이 양식과 같은 짙은 초록·미색
+  yearlyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FBFAF4',
+    borderWidth: 1,
+    borderColor: '#D9D6C6',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+  },
+  yearlyChip: {
+    backgroundColor: '#38513F',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  yearlyChipText: { fontFamily: font.bold, fontSize: 13, color: '#FFFFFF', letterSpacing: 0.5 },
+  yearlyLabel: { fontFamily: font.bold, fontSize: 15, color: '#38513F' },
+  yearlySub: { fontFamily: font.regular, fontSize: 12.5, color: '#6E7A68', marginTop: 3 },
   inboxCard: {
     flexDirection: 'row',
     alignItems: 'center',
