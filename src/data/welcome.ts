@@ -2,6 +2,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { getDb } from '../firebase';
+import { churchDate } from '../churchTime';
 
 /**
  * 웰컴(교회 표어) 화면 자료 — 처음 실행과 표어가 바뀔 때 한 번 보여준다.
@@ -19,6 +20,55 @@ export interface WelcomeMotto {
   subtitle: string;
   verse: string;
   reference: string;
+}
+
+/**
+ * 해가 바뀌면 저절로 걸리는 표어.
+ *
+ * 새 표어는 1월 1일 새벽 0시(교회 현지 시각)부터 보여야 하는데, 그 시각에
+ * 누군가 깨어 관리자 화면에서 바꿀 수는 없다. 그래서 다음 해 표어를 미리
+ * 여기 적어 두고, 날짜가 되면 앱이 스스로 바꾼다. 통신도 필요 없다.
+ *
+ * Firestore(welcome/motto)에 더 나중 해의 표어가 들어오면 그쪽이 이긴다 —
+ * 관리자 화면에서 고친 것이 늘 우선이다.
+ */
+export interface ScheduledMotto extends WelcomeMotto {
+  /** 이 날(교회 현지 날짜)부터 보여준다 */
+  startsOn: string;
+}
+
+const SCHEDULED: ScheduledMotto[] = [
+  {
+    startsOn: '2027-01-01',
+    version: '2027',
+    badge: '2027 교회 표어',
+    title: '뿌리 깊은 교회',
+    subtitle: 'Deeply Rooted',
+    verse: '그 안에 뿌리를 박으며 세움을 받아\n믿음에 굳게 서서 감사함을 넘치게 하라',
+    reference: '(골로새서 2장 7절)',
+  },
+];
+
+/** 표어 번호에서 해를 뽑는다 — '2027' · '2027 교회 표어' 모두 2027 */
+function yearOf(s: string): number {
+  return Number(String(s).match(/20\d\d/)?.[0] ?? 0);
+}
+
+/** 오늘 걸려 있어야 할 예약 표어 (없으면 null) */
+function activeScheduled(today: string = churchDate()): ScheduledMotto | null {
+  const due = SCHEDULED.filter((m) => m.startsOn <= today);
+  return due.length ? due[due.length - 1] : null;
+}
+
+/**
+ * Firestore 표어와 예약 표어 중 지금 보여줄 것.
+ * 예약 표어는 더 나중 해일 때만 이긴다 — 같은 해면 관리자가 고친 쪽을 쓴다.
+ */
+export function pickMotto(fromDb: WelcomeMotto | null): WelcomeMotto | null {
+  const sch = activeScheduled();
+  if (!sch) return fromDb;
+  if (!fromDb) return sch;
+  return yearOf(sch.version) > yearOf(fromDb.version) ? sch : fromDb;
 }
 
 const SEEN_KEY = 'tvpc.welcomeSeen';
@@ -78,7 +128,7 @@ export function useWelcome(): {
           setShow(true);
           return;
         }
-        const m = await fetchMottoDoc();
+        const m = pickMotto(await fetchMottoDoc());
         if (!m || seenVersion() === m.version) return;
         const db = getDb();
         if (!db) return;
@@ -132,6 +182,17 @@ function writeCachedMotto(m: CurrentMotto) {
 }
 
 /**
+ * 기기에 저장된 표어가 지난해 것이면 예약 표어로 바꿔 끼운다 — 1월 1일에
+ * 앱을 열었을 때 지난해 표어가 잠깐 비쳤다가 바뀌는 일이 없도록.
+ */
+function scheduledOver(cached: CurrentMotto | null): CurrentMotto | null {
+  const sch = activeScheduled();
+  if (!sch) return cached;
+  if (!cached) return { ...sch };
+  return yearOf(sch.badge) > yearOf(cached.badge) ? { ...sch } : cached;
+}
+
+/**
  * 스플래시에 늘 띄우는 표어 — 웰컴 화면과 달리 '본 적 있는지'와
  * 무관하게 열 때마다 가져온다. 평소에는 이것만이 표어를 보여주는 자리다.
  *
@@ -141,7 +202,7 @@ function writeCachedMotto(m: CurrentMotto) {
  */
 export function useCurrentMotto(): CurrentMotto | null {
   const [motto, setMotto] = useState<CurrentMotto | null>(() =>
-    Platform.OS === 'web' ? readCachedMotto() : null,
+    Platform.OS === 'web' ? scheduledOver(readCachedMotto()) : null,
   );
 
   useEffect(() => {
@@ -159,7 +220,7 @@ export function useCurrentMotto(): CurrentMotto | null {
           });
           return;
         }
-        const m = await fetchMottoDoc();
+        const m = pickMotto(await fetchMottoDoc());
         if (on && m) {
           const current: CurrentMotto = {
             badge: m.badge,

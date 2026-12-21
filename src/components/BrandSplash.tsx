@@ -19,6 +19,21 @@ const RESUME_SHOW_MS = 2000;
 const FADE_MS = 260;
 
 /**
+ * 해마다 바뀌는 표어 배너 — 표어 배지("2027 교회 표어")에서 해를 읽어
+ * 그 해 그림을 쓴다. 표어가 바뀌면 그림도 같이 바뀐다.
+ * 그 해 그림이 없으면 마지막으로 올라간 그림을 그대로 쓴다(빈 자리보다 낫다).
+ */
+const BANNERS: Record<string, string> = {
+  '2026': '/wall-banner-2026.jpg',
+};
+const BANNER_FALLBACK = '/wall-banner-2026.jpg';
+
+function bannerFor(badge: string | undefined): string {
+  const y = String(badge ?? '').match(/20\d\d/)?.[0] ?? '';
+  return BANNERS[y] ?? BANNER_FALLBACK;
+}
+
+/**
  * 브랜드 스플래시 — 로고와 슬로건.
  * 처음 열 때는 앱이 첫 그림(말씀·배경)을 준비하는 동안 보이고,
  * 이미 떠 있는 앱을 홈 화면 아이콘으로 다시 열 때도(한참 뒤였다면) 잠깐 다시 보인다.
@@ -116,10 +131,10 @@ export function BrandSplash() {
         style={StyleSheet.absoluteFill}
       />
       <View style={[StyleSheet.absoluteFill, styles.contentWrap]}>
-        {/* 담장 위로 해가 떠오르는 사진 배너 — "담장을 넘어" 표어를 그대로 그림으로 */}
+        {/* 표어를 그대로 그림으로 옮긴 사진 배너 — 해마다 바뀐다 */}
         <View style={styles.banner}>
           <Image
-            source={{ uri: '/wall-banner-2026.jpg' }}
+            source={{ uri: bannerFor(motto?.badge) }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
           />
@@ -156,7 +171,7 @@ export function BrandSplash() {
           <Text style={styles.slogan}>{churchInfo.slogan}</Text>
         </View>
         <Text style={[styles.foot, { marginBottom: Math.max(insets.bottom, 12) + 12 }]}>
-          © 2026 {churchInfo.nameEn}
+          © {new Date().getFullYear()} {churchInfo.nameEn}
         </Text>
       </View>
     </Animated.View>

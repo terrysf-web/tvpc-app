@@ -28,6 +28,22 @@ export function churchNow(now: Date = new Date()): ChurchNow {
   }
 }
 
+/** 교회 현지 날짜 'YYYY-MM-DD' — 해가 바뀌는 시점을 교회 기준으로 판단할 때 쓴다 */
+export function churchDate(now: Date = new Date()): string {
+  try {
+    // en-CA 는 2027-01-01 꼴로 내준다
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+  } catch {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  }
+}
+
 /** 2부 온라인예배가 끝나는 시각 — 주일 오후 12시 30분 */
 export const SUNDAY_LIVE_END = 12 * 60 + 30;
 
