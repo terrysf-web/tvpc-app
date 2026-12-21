@@ -1,4 +1,4 @@
-name: 홈페이지 메뉴 살펴보기
+name: 주일예배 게시판 살펴보기
 on:
   workflow_dispatch:
 jobs:

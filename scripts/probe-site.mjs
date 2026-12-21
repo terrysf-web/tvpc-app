@@ -46,25 +46,29 @@ async function jfetch(url, depth = 0) {
 }
 console.log('로그인:', [...jar.keys()].some((k) => k.startsWith('wordpress_logged_in')) ? '✓' : '✗');
 
-// 메뉴 링크 모으기
-const r = await jfetch(`${ORIGIN}/wp/`);
-const html = await r.text();
-const seen = new Map();
-for (const m of html.matchAll(/<a[^>]+href="(https?:\/\/tvpc\.church[^"]*)"[^>]*>([\s\S]*?)<\/a>/g)) {
-  const href = m[1].split('#')[0];
-  const text = m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!text || /^https?:\/\/tvpc\.church\/wp\/?$/.test(href)) continue;
-  if (!seen.has(href)) seen.set(href, text);
-}
-console.log(`\n[홈] HTTP ${r.status} · 내부 링크 ${seen.size}개`);
-for (const [href, text] of seen) console.log(`  ${text.slice(0, 30).padEnd(30)} ${href}`);
+// 주일예배 게시판 전부 읽어 보기
+import { listPosts, postText } from './lib/morning.mjs';
+import { parseSundayPost, parseHymn } from './lib/sunday.mjs';
 
-// WordPress 페이지 목록도 본다
-const pr = await jfetch(`${ORIGIN}/wp/wp-json/wp/v2/pages?per_page=100&_fields=link,title`);
-try {
-  const pages = JSON.parse(await pr.text());
-  console.log(`\n[페이지] ${pages.length}개`);
-  for (const p of pages) console.log(`  ${String(p.title?.rendered ?? '').slice(0, 30).padEnd(30)} ${p.link}`);
-} catch {
-  console.log(`\n[페이지] 목록을 받지 못했습니다 (HTTP ${pr.status})`);
+const r = await jfetch(`${ORIGIN}/wp/sundayworship/`);
+const posts = listPosts(await r.text());
+console.log(`\n[주일예배] HTTP ${r.status} · 글 ${posts.length}개`);
+for (const p of posts) {
+  const url = p.href.startsWith('http')
+    ? p.href
+    : new URL(p.href, `${ORIGIN}/wp/sundayworship/`).href;
+  const parsed = parseSundayPost(p.title, postText(await (await jfetch(url)).text()));
+  console.log(`\n═══ ${p.title}`);
+  console.log(`    날짜   ${parsed.date ?? '(못 읽음)'}`);
+  console.log(`    성경   ${parsed.scripture || '(없음)'}`);
+  console.log(`    설교   ${parsed.sermonTitle || '(없음)'}`);
+  if (parsed.preacher) console.log(`    설교자 ${parsed.preacher}`);
+  for (const h of parsed.hymns) {
+    const x = parseHymn(h.text);
+    console.log(`    찬송   ${h.part ? `${h.part}부 ` : ''}${x.no ? `${x.no}장 ` : ''}${x.title}`);
+  }
+  if (parsed.decision.length) console.log(`    결단   ${parsed.decision.join(' · ')}`);
+  if (parsed.special.length) console.log(`    특송   ${parsed.special.join(' · ')}`);
+  const extra = Object.keys(parsed.extra);
+  if (extra.length) console.log(`    ‼모르는 라벨  ${extra.map((k) => `${k}: ${parsed.extra[k]}`).join(' | ')}`);
 }
