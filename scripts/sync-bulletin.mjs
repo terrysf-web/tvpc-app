@@ -1076,7 +1076,7 @@ function hasRestNotice(line) {
 }
 
 async function syncDawnVerses() {
-  const lines = pdfText().split('\n');
+
 
   // 개역개정 본문 로드 (책이름 → 장별 절 배열)
   const { gunzipSync } = await import('node:zlib');
@@ -1186,352 +1186,13 @@ async function syncDawnVerses() {
     if (empty.length) await syncQtVerses(empty, bible, findBook, morningRestWeek);
   }
 
-
-  // 요일 토큰 줄 찾기 — "화(21일) 수(22일) …"(3개 이상, 예전 서식 — 요일들이
-  // 한 줄에 가로로 나란함)와, "화(8일):이사야39장"처럼 요일마다 한 줄에
-  // 요일·본문이 같이 찍히는 2026-09-06부터의 서식을 모두 지원한다.
-  // 앞에 한글이 더 붙어 있으면("다음주일(13일)"의 "주일") 요일 표기가
-  // 아니라 "지난주일"·"다음주일" 같은 다른 낱말의 끝 글자일 뿐이다 —
-  // 잘못 걸리지 않게 요일 글자 앞이 한글이 아닐 때만 인정한다.
-  const DAY_TOKEN = /(?<![가-힣])([월화수목금토일])\((\d{1,2})일\)/g;
-  let dayLine = -1;
-  let days = [];
-  const passages = [];
-  for (let i = 0; i < lines.length; i++) {
-    const matches = [...lines[i].matchAll(DAY_TOKEN)];
-    if (matches.length >= 3) {
-      dayLine = i;
-      days = matches.map((m) => ({
-        dow: m[1],
-        dom: Number(m[2]),
-        col: m.index + m[0].length / 2,
-      }));
-      break;
-    }
-    if (matches.length === 1) {
-      // 줄마다 기준점을 크게 벌려 두어(i * 1000), 다른 줄의 요일·본문이
-      // 실수로 가까운 걸로 잡히지 않게 한다 — 아래 요일↔본문 짝짓기가 거리
-      // 기준(≤10)으로 동작하므로, 같은 줄 안(거리 0)에서만 짝지어진다.
-      const m = matches[0];
-      const col = i * 1000 + m.index + m[0].length / 2;
-      days.push({ dow: m[1], dom: Number(m[2]), col });
-      // 본문은 같은 줄 오른쪽에 있는 게 보통이지만, 칸이 좁은 주보에서는
-      // 다음 줄로 넘어가 찍힌다(2026-09-06 주보의 토요일이 그랬다 — 그날만
-      // 본문이 비어 '생명의 삶'으로 넘어갔다). 다음 줄에 다른 요일이
-      // 없을 때만 이어진 것으로 보고 함께 읽는다.
-      // 책 이름이 띄어 쓰인 표기("예레미야 애가 4장")까지 읽도록 두 낱말을
-      // 집어 오고, 진짜 책 이름은 resolveBookName 이 골라낸다.
-      const BOOK_CH =
-        /([가-힣]+(?:\d[가-힣]+)?(?:\s+[가-힣]+(?:\d[가-힣]+)?)?)\s*(\d{1,3})\s*장/;
-      let rest = lines[i].slice(m.index + m[0].length);
-      let bm = rest.match(BOOK_CH);
-      for (let j = i + 1; !bm && j <= i + 2 && j < lines.length; j++) {
-        if (DAY_TOKEN.test(lines[j])) break;
-        DAY_TOKEN.lastIndex = 0;
-        rest = lines[j];
-        bm = rest.match(BOOK_CH);
-      }
-      DAY_TOKEN.lastIndex = 0;
-      if (bm) passages.push({ book: resolveBookName(bm[1], findBook), chapter: Number(bm[2]), col });
-      // 본문이 아니라 "안식 주간"처럼 쉰다는 표시일 수 있다 — 그 줄 나머지를 적어 둔다
-      days[days.length - 1].note = lines[i]
-        .slice(m.index + m[0].length)
-        .replace(/^[\s:：]+/, '')
-        .trim();
-      // 표 모양이 주보마다 달라, 읽어들인 줄을 늘 기록에 남긴다
-      console.log(
-        `      | ${lines[i].replace(/\s+/g, ' ').trim().slice(0, 100)}` +
-          (bm ? '' : '  ← 본문을 찾지 못함'),
-      );
-    }
-  }
-  if (dayLine < 0 && days.length < 3) {
-    // 요일표 자체를 못 읽었다. 예전에는 여기서 끝내서 그 주 내내 말씀 카드에
-    // 지난 주일 본문이 오늘 것처럼 남았다. 새벽예배 본문을 모르는 날은
-    // 생명의 삶 본문으로 채운다 — 날짜에 맞는 그날 본문이라 순서가 맞는다.
-    trouble('새벽예배 본문', '주보에서 새벽예배 요일표를 읽지 못했습니다');
-    console.log('  → 새벽예배 요일표를 못 읽었습니다 — 화~토를 생명의 삶 본문으로 채웁니다.');
-    const toIso = (d) => (d ? d.toISOString().slice(0, 10) : null);
-    const dates = ['화', '수', '목', '금', '토']
-      .map((dow) => toIso(bulletinWeekDate(dow, null)))
-      .filter(Boolean);
-    if (dates.length) await syncQtVerses(dates, bible, findBook);
-    return;
-  }
-
-  if (dayLine >= 0) {
-    // 요일 줄 아래에서 본문 칸 수집 — "이사야 34장", "이사야 34:1-20" 두 표기와
-    // '생명의 삶'(성경 장이 아닌 QT 날)까지 왼쪽에서 오른쪽 순서 그대로 모은다.
-    // 표 사이에 빈 줄이 들어가는 주보도 있어 여섯 줄까지 훑는다.
-    //
-    // '생명의 삶'도 빠짐없이 모아야 한다 — 그 칸을 건너뛰면 그 뒤 본문들이
-    // 한 칸씩 앞으로 당겨져 요일과 어긋난다.
-    const CELL =
-      /([가-힣]+(?:\d[가-힣]+)?(?:\s+[가-힣]+(?:\d[가-힣]+)?)?)\s*(\d{1,3})\s*(?:장|:\s*\d)|생명의\s*삶/g;
-    for (let i = dayLine + 1; i <= Math.min(dayLine + 6, lines.length - 1); i++) {
-      for (const m of lines[i].matchAll(CELL)) {
-        passages.push(
-          m[1] ? { book: resolveBookName(m[1], findBook), chapter: Number(m[2]) } : { qt: true },
-        );
-      }
-      if (passages.length) break;
-    }
-
-    // 책 이름과 장이 서로 다른 줄에 찍힌 표도 읽는다.
-    //
-    // 2026-11-29 주보 — "예레미야 애가 1장"은 한 칸에 다 안 들어가서 두 줄로
-    // 나뉘어 찍혔다.
-    //    48 │              예레미야 51장  예레미야 52장
-    //    49 │ 예레미야 애가  예레미야 애가  예레미야 애가  베드로전서
-    //    52 │     1장           2장            3장          강해
-    // 예전에는 48줄만 읽고 멈춰서 목·금·토 본문이 통째로 빠졌다. 책 이름만
-    // 있는 줄을 만나면 아래에서 "N장"만 늘어선 줄을 찾아 순서대로 이어 붙인다.
-    {
-      const BARE_BOOK = /[가-힣]+(?:\s[가-힣]+)?/g;
-      const BARE_CH = /(\d{1,3})\s*장|강해/g;
-      const isChapterRow = (l) => {
-        const t = l.trim();
-        if (!t) return false;
-        const hits = [...t.matchAll(BARE_CH)].length;
-        return hits >= 2 && t.replace(BARE_CH, '').replace(/\s+/g, '').length === 0;
-      };
-      for (let i = dayLine + 1; i <= Math.min(dayLine + 10, lines.length - 1); i++) {
-        const line = lines[i];
-        if (!line.trim() || /\d{1,3}\s*장/.test(line) || isChapterRow(line)) continue;
-        const books = [...line.matchAll(BARE_BOOK)]
-          .map((m) => ({ name: m[0].trim(), col: m.index }))
-          .filter((b) => findBookIn(bible, b.name));
-        if (books.length < 2) continue;
-        // 아래 네 줄 안에서 "장"만 늘어선 줄 찾기
-        let chRow = null;
-        for (let j = i + 1; j <= Math.min(i + 4, lines.length - 1); j++) {
-          if (isChapterRow(lines[j])) {
-            chRow = [...lines[j].matchAll(BARE_CH)].map((m) => (m[1] ? Number(m[1]) : null));
-            break;
-          }
-        }
-        if (!chRow) continue;
-        console.log(
-          `      · 두 줄로 나뉜 본문 이어 붙임: ${books.map((b) => b.name).join(' / ')}` +
-            ` + ${chRow.map((c) => c ?? '강해').join(' / ')}`,
-        );
-        books.forEach((b, k) => {
-          const ch = chRow[k];
-          // "강해"처럼 장이 아닌 칸(금요성령집회)은 성경 장으로 등록하지 않는다
-          passages.push(ch ? { book: b.name, chapter: ch } : { qt: true, label: `${b.name} 강해` });
-        });
-        break;
-      }
-    }
-    // 요일과 본문을 "왼쪽에서 몇 번째 칸인가"로 짝지어 준다.
-    //
-    // 예전에는 글자가 줄에서 몇 번째 글자에 찍혔는지(열 위치)로 짝지었다.
-    // 그런데 주보는 여러 단으로 짜여 있어서, 요일 줄 왼쪽에는 "온라인 예배
-    // 새가족 등록 봉사 부서 지원 교회 앱"이, 본문 줄 왼쪽에는 주소 기호
-    // 하나가 있는 식으로 왼쪽 글자 수가 서로 다르다. 그만큼 두 줄의 글자
-    // 번호가 어긋나서, 2026-09-20 주보에서 "화(22일) 예레미야 8장"이
-    // 9월 23일로 등록되는 등 한 주 내내 하루씩(=한 장씩) 밀렸다.
-    // 주보 화면에 쓰는 표 읽기는 처음부터 순서로 짝지어 맞게 나왔으므로,
-    // 등록도 같은 방식으로 맞춘다.
-    days.forEach((d, i) => {
-      d.col = i;
-    });
-    passages.forEach((p, i) => {
-      p.col = i;
-    });
-    // 표 모양이 주보마다 조금씩 달라, 읽어들인 표를 항상 기록에 남긴다
-    const from = Math.max(0, dayLine - 3);
-    const to = Math.min(dayLine + 12, lines.length - 1);
-    for (let i = from; i <= to; i++) {
-      const t = lines[i].replace(/\s+/g, ' ').trim();
-      console.log(`      |${i === dayLine ? '▶' : ' '}${String(i).padStart(4)} ${t.slice(0, 160)}`);
-    }
-  }
-  // 안식 주간처럼 그 주 새벽예배를 통째로 쉬는 주는 성경 본문 칸이 하나도
-  // 없다. 예전에는 여기서 그냥 끝내 버려서, 홈 화면 말씀 카드에 지난 주일
-  // 본문이 오늘 것처럼 남아 있었다. 이제는 끝내지 않고 그대로 내려간다 —
-  // 본문이 없는 날은 아래에서 '생명의 삶' 본문으로 채워진다.
-  //
-  // 요일이 한 줄에 가로로 늘어선 표(화(22일) 수(23일) …)는 요일마다 안내를
-  // 달아 두지 않는다. 그 주 안내는 표 아래 아무 줄에나 찍히고, 2026-12-20
-  // 주보에서는 교회 주소 줄 끝에 붙어 나왔다:
-  //    44 화(22일) 수(23일) 목(24일) 금(25일) 토(26일) 금(25일)
-  //    47 📍5925 W. Las Positas Blvd. … 안식주간(성탄의 평안 속에 …)
-  // 그래서 쉬는 주인 줄 모르고 "본문을 찾지 못했다"며 그냥 끝내 버렸고,
-  // 12/22~26 닷새 말씀이 통째로 안 들어갔다. 표 아래도 같이 본다.
-  const restBelow =
-    dayLine >= 0 &&
-    lines.slice(dayLine + 1, Math.min(dayLine + 9, lines.length)).some(hasRestNotice);
-  const restWeek = !passages.length && (days.some((d) => isRestMark(d.note)) || restBelow);
-  if (!passages.length && !restWeek) {
-    // 쉬는 주라는 표시도 없는데 본문 칸이 하나도 없다 — 표를 잘못 읽었을
-    // 가능성이 높다. 예전에는 여기서 끝내 버려서 그 주 내내 말씀 카드에
-    // 지난 본문이 오늘 것처럼 남았다. 끝내지 말고 생명의 삶으로 채운다
-    // (날짜에 맞는 그날 본문이라 순서가 맞는다). 사람도 한 번 보도록
-    // 사역자 화면에 적어 둔다.
-    console.log('  → 새벽예배 본문 칸을 하나도 읽지 못했습니다 — 생명의 삶 본문으로 채웁니다.');
-    trouble('새벽예배 본문', '새벽예배 표에서 본문을 하나도 읽지 못했습니다');
-    const toIso = (d) => (d ? d.toISOString().slice(0, 10) : null);
-    const dates = ['화', '수', '목', '금', '토']
-      .map((dow) => toIso(bulletinWeekDate(dow, null)))
-      .filter(Boolean);
-    if (dates.length) await syncQtVerses(dates, bible, findBook);
-    return;
-  }
-  if (restWeek) {
-    console.log('  → 안식 주간입니다 — 새벽예배 본문 대신 생명의 삶 본문으로 채웁니다.');
-  }
-  console.log(
-    `      · 요일 ${days.map((d) => `${d.dom}일@${Math.round(d.col)}`).join(' ')} / ` +
-      `본문 ${passages
-        .map((p) => `${p.qt ? '생명의삶' : `${p.book}${p.chapter}`}@${Math.round(p.col)}`)
-        .join(' ')}`,
-  );
-
-  // 주보 날짜(주일) 다음 1~7일 중 요일이 맞는 날짜로 환산.
-  //
-  // 예전에는 괄호 안 날짜(일)만 보고 셈했다. 그런데 2026-09-27 주보에는
-  // 9월에 있지도 않은 "목(31일)"이 찍혀 있었고, 이어지는 "금(1일)"·
-  // "토(2일)"도 실제보다 하루씩 앞선 날짜였다(10월 1일은 목요일, 2일이
-  // 금요일이다). 날짜 숫자만 믿으면 목요일 본문은 통째로 빠지고 금·토
-  // 본문은 하루씩 당겨져 들어간다.
-  //
-  // 새벽예배는 화~토로 정해져 있고 요일 글자는 늘 맞게 찍히므로 요일을
-  // 먼저 믿는다. 괄호 안 날짜는 요일 글자를 못 읽었을 때만 쓴다.
-  const iso = (d) => (d ? d.toISOString().slice(0, 10) : null);
-  const dayToDate = (day) => {
-    const byDow = iso(bulletinWeekDate(day.dow, null));
-    const byDom = iso(bulletinWeekDate(null, day.dom));
-    // 주보의 요일과 날짜가 서로 안 맞으면 기록에 남긴다 — 주보 표기가
-    // 틀린 것이라 사람이 알아볼 수 있어야 한다
-    if (byDow && byDom && byDow !== byDom) {
-      console.log(
-        `      · 주보 표기 확인: ${day.dow}(${day.dom}일)은 실제로 ${byDow}입니다 — 요일을 따릅니다`,
-      );
-    } else if (byDow && !byDom) {
-      console.log(
-        `      · 주보 표기 확인: ${day.dow}(${day.dom}일)은 없는 날짜입니다 — 요일을 따라 ${byDow}로 넣습니다`,
-      );
-    }
-    return byDow ?? byDom;
-  };
-
-  // 요일↔본문 짝짓기 — 표의 열 위치가 가장 가까운 짝부터 확정한다.
-  // 요일마다 "가장 가까운 본문"을 고르면, 어떤 날이 '생명의 삶'처럼 성경 장이
-  // 아닐 때 옆 칸 본문을 끌어와 하루씩 밀린다. 전체에서 가까운 순으로 확정하고
-  // 허용 폭도 좁혀(≤10) 밀림을 막는다.
-  const pairs = [];
-  for (const day of days) {
-    for (const p of passages) {
-      const dist = Math.abs(p.col - day.col);
-      if (dist <= 10) pairs.push({ day, p, dist });
-    }
-  }
-  pairs.sort((a, b) => a.dist - b.dist);
-  const matched = new Map(); // day → passage
-  for (const { day, p } of pairs) {
-    if (matched.has(day) || p.used) continue;
-    p.used = true;
-    matched.set(day, p);
-  }
-
-  // 주보 화면에 쓸 표도 여기서 만들어 둔다 — 같은 표를 두 군데서 따로 읽다
-  // 보니, 등록은 5일 맞는데 화면에는 3일만 나오는 일이 있었다(2026-11-29).
-  // 요일 줄 맨 끝에는 금요성령집회 칸이 한 번 더 붙는다("… 토(5일) 금(4일)").
-  // 같은 요일이 두 번 나오면 뒤엣것이 금요집회다 — 새벽예배 표에서 빼낸다.
-  dawnFromVerses = [];
-  dawnFridayFromVerses = null;
-  const seenDay = new Set();
-  for (const d of days) {
-    const best = matched.get(d);
-    const label = best?.label ?? (best && !best.qt ? `${best.book} ${best.chapter}장` : null);
-    if (!label) continue;
-    const key = `${d.dow}(${d.dom}일)`;
-    if (seenDay.has(key)) dawnFridayFromVerses = { day: key, passage: label };
-    else {
-      seenDay.add(key);
-      dawnFromVerses.push({ day: key, passage: label });
-    }
-  }
-
-  console.log('[말씀] 새벽예배 본문 등록:');
-  let wrote = 0;
-  const usedDates = new Set();
-  // 본문이 없는 날(생명의 삶 등)은 전에 자동 등록해 둔 말씀이 남지 않도록 지운다
-  const emptyDates = [];
-  for (const day of days) {
-    const best = matched.get(day);
-    // 짝이 없거나 '생명의 삶' 칸인 날은 성경 장이 아니라 QT 교재를 보는 날이다
-    if (!best || best.qt) {
-      const d = dayToDate(day);
-      if (d) emptyDates.push(d);
-      continue;
-    }
-    const vDate = dayToDate(day);
-    if (vDate && usedDates.has(vDate)) continue;
-    if (vDate) usedDates.add(vDate);
-    const bookName = findBook(best.book);
-    if (!vDate || !bookName) {
-      const why = !vDate ? '날짜 계산 불가' : '책 이름 인식 불가';
-      console.log(`  – ${day.dom}일 ${best.book} ${best.chapter}장: ${why}`);
-      verseFailures.push(`${day.dom}일 "${best.book} ${best.chapter}장"(${why})`);
-      continue;
-    }
-    const chapters = bible[bookName];
-    if (best.chapter < 1 || best.chapter > chapters.length) {
-      console.log(`  – ${bookName} ${best.chapter}장: 장 범위 밖`);
-      verseFailures.push(`${day.dom}일 "${bookName} ${best.chapter}장"(장 범위 밖)`);
-      continue;
-    }
-
-    const ref = `${bookName} ${best.chapter}장`;
-    const docRef = db.doc(`verses/${vDate}`);
-    const verses = chapters[best.chapter - 1];
-    const hero = verses[0].length > 90 ? `${verses[0].slice(0, 90)}…` : verses[0];
-    // 어떤 장르의 본문이 와도 자연스럽도록: 인용은 "이렇게 시작합니다" 소개로만,
-    // 적용·기도는 인용 없이 구성한다 (역사·심판 본문의 기계적 인용 어색함 방지)
-    const clip = (s, n = 60) =>
-      s.length > n ? `${s.slice(0, n).replace(/\s+\S*$/, '')}…` : s;
-    const q1 = clip(verses[0]);
-    await applyBulletinVerse(
-      docRef,
-      {
-        date: vDate,
-        reference: ref,
-        heroText: hero,
-        passageTitle: `${ref} (새벽예배 본문)`,
-        passage: verses.map((t, i) => ({ verse: i + 1, text: t })),
-      },
-      {
-      meditation:
-        `오늘 새벽예배 본문은 ${ref}, 전체 ${verses.length}절입니다.\n\n` +
-        `본문은 이렇게 시작합니다.\n"${q1}" (1절)\n\n` +
-        `처음부터 끝까지 천천히 읽어 내려가며, 오늘 나에게 주시는 한 구절을 찾아보세요. ` +
-        `마음에 머무는 구절이 있다면 그 앞에 잠시 멈추어 보세요. ` +
-        `그 한 구절이 오늘 하나님께서 나에게 건네시는 말씀입니다.`,
-      application: [
-        '본문에서 가장 마음에 닿은 구절을 골라 소리 내어 한 번 더 읽어 보세요.',
-        '그 구절이 지금 나의 형편에 주는 의미를 생각하며, 오늘 실천할 한 가지를 정해 보세요.',
-        '받은 은혜를 오늘 만나는 한 사람과 나누어 보세요.',
-      ],
-      prayer:
-        `말씀으로 하루를 열게 하시니 감사합니다. 오늘 ${ref} 말씀을 읽으며 마음에 ` +
-        `새긴 구절을 하루 동안 기억하게 하시고, 그 말씀이 저의 생각과 걸음을 인도하게 ` +
-        `하옵소서. 읽는 것에서 그치지 않고 삶의 자리에서 열매 맺게 하옵소서. ` +
-        `예수님의 이름으로 기도합니다. 아멘.`,
-      },
-      `  – ${vDate} ${ref}`,
-    );
-    console.log(`  ✓ ${vDate}  ${ref} (${verses.length}절)`);
-    wrote++;
-  }
-  console.log(`  → 매일 말씀 ${wrote}건 등록`);
-
-  // 새벽예배 본문이 성경 장이 아닌 날은 '생명의 삶' QT를 보는 날이다 —
-  // 두란노 공지의 월별 본문표에서 그날 본문 범위를 가져와 등록한다.
-  // 금요성령집회 칸 때문에 금요일이 두 번 들어올 수 있다 — 한 번만 등록한다
-  const pending = [...new Set(emptyDates)].filter((d) => !usedDates.has(d));
-  if (pending.length) await syncQtVerses(pending, bible, findBook, restWeek);
+  // 게시판에 그 주 글이 없다 — 생명의 삶 본문으로 채운다.
+  // 주보 PDF 표를 좌표로 더듬어 읽던 길은 2026-12에 걷어냈다.
+  const isoDay = (d) => (d ? d.toISOString().slice(0, 10) : null);
+  const week = ['화', '수', '목', '금', '토']
+    .map((dow) => isoDay(bulletinWeekDate(dow, null)))
+    .filter(Boolean);
+  if (week.length) await syncQtVerses(week, bible, findBook, morningRestWeek);
 }
 
 /**
@@ -3307,155 +2968,26 @@ let dawnNote = '';
 // 안식 주간 — 새벽예배와 금요성령집회를 그 주 통째로 쉰다.
 // 앱이 "금요성령집회 금(25일)"을 본문만 빈 채로 보여 주면 집회는 있는 것처럼
 // 읽히므로, 쉬는 주인지를 따로 남겨 둔다.
-let restWeekFlag = false;
+// 새벽예배 게시판 글 제목이 "… 는 안식주간입니다"라고 말해 준다
+let restWeekFlag = morningRestWeek;
 let fridayReading = null;
 let hymns = [];
 let scriptures = [];
-try {
-  const faces = buildFaces();
-  noteLines = extractNoteLines(faces);
-  shareQuestions = extractShareQuestions(faces);
-
-  let orderFace = [];
-  let noticesFace = [];
-  try {
-    orderFace = findOrderFace(faces);
-    const r = extractOrderAndSermon(orderFace);
-    orderOfWorship = r.order;
-    sermonInfo = r.sermon;
-    serviceHeading = r.serviceHeading;
-    if (orderOfWorship.length) console.log(`[주보] 예배 순서 ${orderOfWorship.length}개 항목 추출`);
-    else trouble('예배 순서를 못 읽었습니다', '주보 서식이 바뀌었을 수 있습니다');
-    if (serviceHeading) console.log(`[주보] 예배 안내 줄 추출: ${serviceHeading}`);
-    // "새벽예배" 표는 주보마다 실리는 면이 다르다 — 예배 순서와 같은 면일
-    // 때도 있고(2026-09-13), 사역캘린더·섬기는 사람들과 같은 면일 때도
-    // 있다(2026-09-06). "새벽예배" 글자가 있는 면을 먼저 보되, 그 면에서
-    // 표를 못 읽으면 다른 면도 차례로 본다 — 어느 면인지 맞히려 들지 않고
-    // 실제로 표가 읽히는 면을 쓴다(면을 잘못 골라 표가 통째로 빠지는 일이
-    // 있었다).
-    const dawnCandidates = [
-      findFaceByMarker(faces, /새벽예배/),
-      orderFace,
-      ...faces,
-    ].filter((f) => f.length);
-    let dr = { dawn: [], friday: null, note: '' };
-    for (const face of dawnCandidates) {
-      const got = extractDawnReadings(face);
-      if (got.dawn.length) {
-        dr = got;
-        break;
-      }
-    }
-    // 주보에 책 이름이 한 글자 틀리게 찍히는 일이 있어(예례미야) 보여줄 때 바로잡는다
-    const bibleForNames = await loadBible().catch(() => null);
-    // 요일 이름은 달력대로 바로잡아 내보낸다 — 주보에 잘못 찍힌 날짜(9월 31일
-    // 같은 없는 날)를 앱이 그대로 보여주면 교인들이 불안해하신다.
-    dawnReadings = dr.dawn.map((d) => ({
-      ...d,
-      day: fixDayLabel(d.day),
-      passage: fixPassageBookName(d.passage, bibleForNames),
-    }));
-    dawnNote = dr.note ?? '';
-    // 안식 주간은 주보 표 아래 안내로도, 새벽예배 게시판 글 제목으로도
-    // 알 수 있다("… 는 안식주간입니다."). 주보가 그림이 되어도 게시판만
-    // 있으면 쉬는 주를 안다.
-    if (morningRestWeek && !dawnNote) dawnNote = '안식주간';
-    restWeekFlag = hasRestNotice(dawnNote) || morningRestWeek;
-    fridayReading = dr.friday
-      ? {
-          ...dr.friday,
-          day: fixDayLabel(dr.friday.day),
-          passage: fixPassageBookName(dr.friday.passage, bibleForNames),
-        }
-      : null;
-    // 등록 쪽이 더 많은 날을 읽었으면 그걸 쓴다 — 같은 표를 두 군데서 읽는데,
-    // 책 이름과 장이 두 줄로 나뉜 주보는 등록 쪽만 제대로 이어 붙인다.
-    if (dawnFromVerses.length > dawnReadings.length) {
-      console.log(
-        `[주보] 새벽예배 표: 화면용 ${dawnReadings.length}일 → 등록 결과 ${dawnFromVerses.length}일로 맞춥니다`,
-      );
-      dawnReadings = dawnFromVerses.map((d) => ({
-        ...d,
-        day: fixDayLabel(d.day),
-        passage: fixPassageBookName(d.passage, bibleForNames),
-      }));
-      // 금요집회 본문도 등록 쪽이 더 자세하다("베드로전서" → "베드로전서 강해")
-      if (dawnFridayFromVerses) {
-        fridayReading = {
-          day: fixDayLabel(dawnFridayFromVerses.day),
-          passage: fixPassageBookName(dawnFridayFromVerses.passage, bibleForNames),
-        };
-      }
-    }
-    if (dawnReadings.length) {
-      console.log(`[주보] 새벽예배 본문 ${dawnReadings.length}일 추출`);
-      if (dawnNote) console.log(`   · 표 아래 안내: ${dawnNote}`);
-      for (const d of dawnReadings) console.log(`   · ${d.day}: ${d.passage || '(본문 없음)'}`);
-      if (fridayReading) console.log(`   · 금요집회 ${fridayReading.day}: ${fridayReading.passage}`);
-    } else {
-      console.log('[주보] 새벽예배 표를 읽지 못했습니다 — 어느 면에서도 못 찾음');
-    }
-  } catch (e) {
-    trouble('예배 순서 읽기', e.message);
-  }
-  try {
-    // 소식 칸을 "번호. [제목]" 줄이 두 개 이상인 면으로 찾고 있었다.
-    // 2026-12-20 주보가 번호 없이 "[환영] …", "[오늘 모임 및 행사] …"로
-    // 적어 오자 어느 면도 걸리지 않아 소식이 통째로 비었다. 칸 머리의
-    // "교회 소식" 글자를 먼저 믿고, 그게 없을 때만 예전 규칙으로 찾는다.
-    const notOrder = faces.filter((f) => f !== orderFace);
-    const headHit = notOrder.find((f) => f.slice(0, 4).some((l) => /^교회\s*소식$/.test(l.trim())));
-    const numHit = notOrder.find(
-      (f) => f.filter((l) => /^\d{1,2}\s*[.．]\s*\[/.test(l.trim())).length >= 2,
-    );
-    const tagHit = notOrder.find(
-      (f) => f.filter((l) => /^\[[^\]]+\]/.test(l.trim())).length >= 2,
-    );
-    noticesFace = headHit ?? numHit ?? tagHit ?? [];
-    console.log(
-      `[주보] 소식 칸 찾기: ${headHit ? '"교회 소식" 머리글' : numHit ? '번호 매긴 줄' : tagHit ? '[제목] 줄' : '못 찾음'}`,
-    );
-    const nr = extractNotices(noticesFace);
-    notices = nr.notices;
-    familyNews = nr.familyNews;
-    if (notices.length) console.log(`[주보] 교회 소식 ${notices.length}건 추출`);
-    if (familyNews.length) console.log(`[주보] 교우 동정 ${familyNews.length}건 추출`);
-  } catch (e) {
-    trouble('교회 소식 읽기', e.message);
-  }
-  try {
-    const hr = extractHymnsAndScriptures(faces, [orderFace, noticesFace]);
-    hymns = hr.hymns;
-    scriptures = await fillMissingKoreanScripture(hr.scriptures);
-    if (hymns.length) console.log(`[주보] 찬송가 가사 ${hymns.length}곡 추출`);
-    if (scriptures.length) console.log(`[주보] 성경 본문 ${scriptures.length}건 추출`);
-  } catch (e) {
-    trouble('찬송가·성경 본문 읽기', e.message);
-  }
-  try {
-    const financeFace = findFaceByMarker(faces, /지난주일\s*헌금/);
-    offering = applyOfferingFixes(extractOffering(financeFace), date);
-    offeringCheck = checkOffering(offering);
-    offeringWarning = offeringCheck?.message ?? null;
-    if (offeringWarning) console.log(`  ! ${offeringWarning}`);
-    duty = extractDuty(financeFace);
-    if (offering) console.log('[주보] 지난주일 헌금 표 추출');
-    else trouble('지난주일 헌금 표를 못 읽었습니다', '표 서식이 바뀌었을 수 있습니다');
-    if (duty.length) console.log(`[주보] 예배위원 안내 ${duty.length}개 표 추출`);
-    else trouble('예배위원 안내를 못 읽었습니다', '표 서식이 바뀌었을 수 있습니다');
-  } catch (e) {
-    trouble('헌금·예배위원 읽기', e.message);
-  }
-  try {
-    const staffFace = findFaceByMarker(faces, /섬기는\s*사람들/);
-    staff = extractStaff(staffFace);
-    if (staff.length) console.log(`[주보] 섬기는 사람들 ${staff.length}건 추출`);
-  } catch (e) {
-    trouble('섬기는 사람들 읽기', e.message);
-  }
-} catch (e) {
-  trouble('주보 읽기', e.message);
-}
+// ── 주보 읽기는 하지 않는다 ────────────────────────────────────
+// 2026-12 결정: 주보는 PDF 원본 그대로만 보여준다.
+//
+// 주보 PDF에는 "글자와 그 좌표"만 들어 있다. 어느 글자가 어느 칸에
+// 속하는지는 좌표로 되짚어 맞혀야 했고, 상자를 조금만 옮겨도 빗나갔다.
+// 12월 한 달에만 여섯 번 깨졌다 — 결단찬양의 ✻, 띄어 쓴 "예레미야 애가",
+// 봉헌 칸에 들어앉은 특송, 교회 주소 줄에 붙은 안식주간 안내, 번호가
+// 사라진 교회 소식… 그때마다 사람이 먼저 발견해서 고쳐 달라고 해야 했다.
+//
+// 앱에 정말 필요한 것(새벽예배 본문, 주일 성경봉독·설교 제목)은 교회가
+// 홈페이지 게시판에 글로 올린다. 글은 글자라서 더듬을 것이 없다. 그래서
+// 그 둘은 게시판에서 가져오고(위 1-2·1-3), 주보는 쪽 그림으로만 보여준다.
+//
+// 아래 칸들은 더 이상 채우지 않는다. 앱 주보 화면도 그림만 보여준다.
+console.log('[주보] 주보는 PDF 원본 그대로만 보여줍니다 — 내용을 읽지 않습니다.');
 
 /**
  * 주보의 "교회 소식"을 news 컬렉션(소식 탭 · 공지)에도 반영한다.
@@ -3500,31 +3032,12 @@ if (existing.exists && existing.get('pdfHash') === pdfHash) {
     if (Array.isArray(val) && !val.length) return;
     if (JSON.stringify(existing.get(key) ?? null) !== JSON.stringify(val)) patch[key] = val;
   };
-  patchIfChanged('noteLines', noteLines);
-  patchIfChanged('shareQuestions', shareQuestions);
-  patchIfChanged('order', orderOfWorship);
-  patchIfChanged('sermon', sermonInfo);
-  patchIfChanged('serviceHeading', serviceHeading);
-  patchIfChanged('notices', notices);
-  patchIfChanged('familyNews', familyNews);
-  patchIfChanged('offering', offering);
-  patchIfChanged('duty', duty);
-  patchIfChanged('staff', staff);
-  patchIfChanged('dawnReadings', dawnReadings);
-  patchIfChanged('dawnNote', dawnNote);
   patchIfChanged('restWeek', restWeekFlag);
-  patchIfChanged('fridayReading', fridayReading);
-  patchIfChanged('hymns', hymns);
-  patchIfChanged('scriptures', scriptures);
   if (Object.keys(patch).length) {
     await db.doc(`bulletins/${date}`).set(patch, { merge: true });
     console.log(`  → 텍스트 내용 갱신: ${Object.keys(patch).join(', ')}`);
   }
-  await syncNoticesToNews();
-  guardEmptySections(existingStatus);
   await writeStatus(false, '이미 최신 (변경 없음)');
-  await recordSectionCounts();
-  await notifyOfferingWarning();
   await notifyVerseFailures();
   await notifyTroubles();
   process.exit(0);
@@ -3580,29 +3093,10 @@ await db.doc(`bulletins/${date}`).set({
   pageCount: ordered.length,
   pdfHash,
   source: 'auto',
-  noteLines,
-  shareQuestions,
-  order: orderOfWorship,
-  sermon: sermonInfo,
-  serviceHeading,
-  notices,
-  familyNews,
-  offering,
-  duty,
-  staff,
-  dawnReadings,
-  dawnNote,
   restWeek: restWeekFlag,
-  fridayReading,
-  hymns,
-  scriptures,
   updatedAt: FieldValue.serverTimestamp(),
 });
-await syncNoticesToNews();
-guardEmptySections(existingStatus);
 await writeStatus(true, `새 주보 ${ordered.length}면 등록`);
-await recordSectionCounts();
-await notifyOfferingWarning();
 await notifyVerseFailures();
 await notifyTroubles();
 console.log(`완료: ${date} 주보 ${ordered.length}페이지 등록`);
