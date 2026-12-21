@@ -100,15 +100,18 @@ for (const p of posts.slice(0, 2)) {
   const r = await jfetch(url);
   const html = await r.text();
   console.log(`[글] HTTP ${r.status}, ${html.length}B`);
-  // 본문이 어디에 들어 있는지 찾는다 — 날짜 줄 둘레의 날 HTML을 그대로 본다
-  const anchor = html.search(/\d{1,2}일\s*\(\s*[월화수목금토일]\s*\)/);
+  // <head> 안 메타 태그에도 본문이 통째로 들어 있다 — 그건 따로 찍고,
+  // 진짜 본문 영역은 </head> 뒤에서 찾는다.
+  const meta = html.match(/<meta property="og:description" content="([^"]*)"/);
+  console.log(`  [메타] ${meta ? unescapeHtml(meta[1]) : '(없음)'}`);
+
+  const headEnd = html.indexOf('</head>');
+  const body = html.slice(headEnd < 0 ? 0 : headEnd);
+  const anchor = body.search(/\d{1,2}일\s*\(\s*[월화수목금토일]\s*\)/);
   if (anchor < 0) {
-    console.log('  ! 날짜 줄을 못 찾았습니다. 글 안의 div class 목록:');
-    const classes = new Set();
-    for (const m of html.matchAll(/<(div|article|section)[^>]*class="([^"]+)"/g)) classes.add(m[2]);
-    console.log(`     ${[...classes].slice(0, 60).join(' / ')}`);
+    console.log('  ! 본문에서 날짜 줄을 못 찾았습니다.');
   } else {
-    console.log('  ── 날짜 줄 둘레 날 HTML ──');
-    console.log(html.slice(Math.max(0, anchor - 1200), anchor + 1200).replace(/\s+/g, ' '));
+    console.log('  ── 본문 날짜 줄 둘레 ──');
+    console.log(body.slice(Math.max(0, anchor - 900), anchor + 900).replace(/\s+/g, ' '));
   }
 }
