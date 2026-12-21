@@ -323,7 +323,7 @@ function findPdfInPost(postHtml, postAnchors) {
  * 같은 게시글에 PPTX(파워포인트) 주보가 같이 올라와 있으면 그 링크.
  *
  * PDF는 "글자 + 좌표"뿐이라 띄어쓰기도 칸도 좌표로 되짚어야 하는데, PPTX는
- * 글자·문단·표가 그대로 들어 있다. 아직 앱에 쓰지는 않고, DEBUG_PPTX 로
+ * 글자·문단·표가 그대로 들어 있다. 아직 앱에 쓰지는 않고, DEBUG_ATTACH 로
  * 돌려 PDF로 읽은 것과 맞춰 보는 중이다.
  */
 function findPptxInPost(postHtml, postAnchors) {
@@ -334,32 +334,14 @@ function findPptxInPost(postHtml, postAnchors) {
   );
 }
 
-/**
- * 같은 게시글에 DOCX(Word) 주보가 같이 올라와 있으면 그 링크.
- *
- * Google 문서에서 "다운로드 → Microsoft Word(.docx)"로 내보낸 주보다.
- * PDF에는 글자와 좌표만 있어 1단/2단도 표의 칸도 좌표로 되짚어 맞혀야
- * 하지만, DOCX에는 제목·문단·목록·표가 그 자체로 들어 있다. 아직 앱에
- * 쓰지는 않고, 같은 주보를 PDF로 읽은 것과 맞춰 보는 중이다.
- */
-function findDocxInPost(postHtml, postAnchors) {
-  return (
-    attachByExt(postHtml, 'docx') ??
-    postAnchors.find((a) => /\.docx(\?|$)/i.test(a.href)) ??
-    postAnchors.find((a) => /kboard_file_download|kboard-file-download/i.test(a.href) && /\.docx\s*$/i.test(a.text)) ??
-    null
-  );
-}
 // 새벽예배 본문 등록에서 짝지은 요일↔본문 — 주보 화면 표에도 그대로 쓴다.
 // (이 파일은 함수 선언 사이에 실행 코드가 섞여 있어, 쓰이는 곳보다 위에서
 //  선언해야 한다 — 아래에 두면 'before initialization' 오류가 난다.)
 let dawnFromVerses = [];
 let dawnFridayFromVerses = null;
 
-// 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_PPTX 일 때만 쓴다
+// 찾은 PPTX 링크 — 아래 PDF 처리가 끝난 뒤 DEBUG_ATTACH 일 때만 쓴다
 let pptxUrl = null;
-// 찾은 DOCX 링크 — 아래 PDF 처리가 끝난 뒤 기록에만 남긴다
-let docxUrl = null;
 // 받은 PDF의 첨부 파일 이름 — 날짜를 읽을 때 게시글 제목보다 먼저 본다
 let pdfFileName = '';
 // PDF 없이 PPTX만 올라온 글을 만났을 때 그 파일 이름 (안내 문구에 쓴다)
@@ -388,8 +370,6 @@ if (!pdfUrl && TARGET_URL) {
   pdfUrl = cand.href.startsWith('?') ? `${postUrl.split('?')[0]}${cand.href}` : cand.href;
   const pp = findPptxInPost(postHtml, postAnchors);
   if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
-  const dx0 = findDocxInPost(postHtml, postAnchors);
-  if (dx0) docxUrl = dx0.href.startsWith('?') ? `${postUrl.split('?')[0]}${dx0.href}` : dx0.href;
 }
 
 if (!pdfUrl) {
@@ -502,9 +482,7 @@ if (!pdfUrl) {
     pdfFileName = cand.text || '';
     const pp = findPptxInPost(postHtml, postAnchors);
     if (pp) pptxUrl = pp.href.startsWith('?') ? `${postUrl.split('?')[0]}${pp.href}` : pp.href;
-    const dx = findDocxInPost(postHtml, postAnchors);
-    if (dx) docxUrl = dx.href.startsWith('?') ? `${postUrl.split('?')[0]}${dx.href}` : dx.href;
-    if (process.env.DEBUG_PPTX) {
+    if (process.env.DEBUG_ATTACH) {
       console.log('    · 이 게시글의 첨부(원본 마크업):');
       for (const m of postHtml.matchAll(
         /[^"'\s<>()]*(?:action=kboard_file_download|kboard-file-download)[^"'\s<>()]*/g,
@@ -605,82 +583,9 @@ const pdfHash = createHash('sha256').update(pdfBuf).digest('hex');
 const dir = mkdtempSync(join(tmpdir(), 'jubo-'));
 writeFileSync(join(dir, 'in.pdf'), pdfBuf);
 
-// ── PPTX 같이 읽어 보기(시험) ─────────────────────────────────────
-// 앱에 들어가는 내용은 PDF로 읽은 것 그대로다. 같은 게시글에 PPTX가 같이
-// 올라와 있으면 그것도 읽어서 기록에만 남긴다 — 두 방식이 같은 결과를
-// 내는지 몇 주 지켜보고 나서 바꾼다. 읽다 실패해도 주보 동기화에는 영향이
-// 없다(아래 전부 try로 감싸 두었다).
-{
-  if (!pptxUrl) {
-    console.log('\n[PPTX] 이 게시글에 PPTX 첨부가 없습니다.');
-  } else {
-    console.log(`\n[PPTX] ${abs(pptxUrl)}`);
-    try {
-      const r = await jfetch(abs(pptxUrl));
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.subarray(0, 2).toString() !== 'PK') {
-        console.log(`[PPTX] 파워포인트 파일이 아닙니다 (HTTP ${r.status}, ${buf.length}B)`);
-      } else {
-        const pptxPath = join(dir, 'in.pptx');
-        writeFileSync(pptxPath, buf);
-        console.log(`[PPTX] 받음 ${Math.round(buf.length / 1024)}KB`);
-        const { readPptx, describe } = await import('./lib/pptx.mjs');
-        const slides = readPptx(pptxPath);
-        const all = slides.flatMap((sl) => sl.shapes);
-        const nTable = all.filter((sh) => sh.kind === 'table').length;
-        console.log(
-          `[PPTX] ${slides.length}쪽 · 글상자 ${all.length - nTable}개 · 표 ${nTable}개`,
-        );
-        // 구조를 통째로 남긴다 — 캔바 주보가 처음 올라오는 날 따로 돌리지
-        // 않고도 기록만 보고 맞춰 볼 수 있게.
-        console.log(describe(slides));
-        const NAME_HINTS = ['예배의 부름', '성경봉독', '설교', '축도', '기도'];
-        const nameBox = all
-          .filter((t) => t.kind === 'text')
-          .map((t) => ({ t, hits: NAME_HINTS.filter((h) => t.lines.some((l) => l.trim() === h)).length }))
-          .sort((a, b) => b.hits - a.hits)[0];
-        if (nameBox && nameBox.hits >= 3) {
-          const names = nameBox.t.lines.filter((l) => l.trim());
-          console.log(`[PPTX] 예배 순서 이름 ${names.length}개: ${names.map((n) => n.trim()).join(' · ')}`);
-        }
-      }
-    } catch (e) {
-      console.log(`[PPTX] 읽기 실패: ${e.message}`);
-    }
-  }
-}
-
-// 같은 게시글에 DOCX(Google 문서 → Word)가 같이 올라와 있으면 그 구조를
-// 기록에 남긴다. 앱에 들어가는 내용은 여전히 PDF로 읽은 것 그대로다 —
-// 몇 주 동안 PDF로 읽은 것과 맞춰 보고 나서 바꾼다. 읽다 실패해도 주보
-// 동기화에는 영향이 없다(전부 try로 감싸 두었다).
-{
-  if (!docxUrl) {
-    console.log('\n[DOCX] 이 게시글에 .docx 첨부가 없습니다.');
-  } else {
-    console.log(`\n[DOCX] ${abs(docxUrl)}`);
-    try {
-      const r = await jfetch(abs(docxUrl));
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.subarray(0, 2).toString() !== 'PK') {
-        console.log(`[DOCX] Word 파일이 아닙니다 (HTTP ${r.status}, ${buf.length}B)`);
-      } else {
-        const docxPath = join(dir, 'in.docx');
-        writeFileSync(docxPath, buf);
-        console.log(`[DOCX] 받음 ${Math.round(buf.length / 1024)}KB`);
-        const { readDocx, describe } = await import('./lib/docx.mjs');
-        const blocks = readDocx(docxPath);
-        const n = (t) => blocks.filter((b) => b.type === t).length;
-        console.log(
-          `[DOCX] 제목 ${n('heading')}개 · 문단 ${n('p')}개 · 목록 ${n('item')}개 · 표 ${n('table')}개`,
-        );
-        console.log(describe(blocks));
-      }
-    } catch (e) {
-      console.log(`[DOCX] 읽기 실패: ${e.message}`);
-    }
-  }
-}
+// 주보는 PDF 원본 그대로만 보여주므로 PPTX·DOCX를 읽지 않는다.
+// (첨부 자리는 그대로 봐 둔다 — PDF 없이 PPTX만 올라온 글을 만나면
+//  "PDF 첨부가 없습니다"라고 제대로 알려 주어야 하기 때문이다)
 
 // 주보 PDF가 어떤 프로그램에서 나왔고, 글자가 어떻게 들어 있는지 — 서식을
 // 바꿀지 의논할 때(스캔인지, Canva 같은 디자인 도구 내보내기인지) 쓴다.
@@ -751,7 +656,6 @@ async function applyBulletinVerse(docRef, scripture, auto, label) {
 // 주보에 "화(21일) 수(22일) …" / "이사야 34장 이사야 35장 …" 두 줄이 있어
 // 각 요일의 본문을 개역개정 본문과 함께 등록한다. 목사님이 직접 올린 날은 건너뜀.
 /** pdftotext 결과 (한 번만 변환) — 아래 함수들이 공유한다 */
-let pdfTextCache = null;
 
 /**
  * 주보에 적힌 요일·날짜를 그 주 실제 달력 날짜로 옮긴다.
@@ -779,22 +683,6 @@ function bulletinWeekDate(dow, dom) {
   return byDow ?? byDom;
 }
 
-/**
- * 주보의 요일 칸 이름을 달력대로 고쳐 준다("목(31일)" → "목(1일)").
- *
- * 주보에 잘못 찍힌 날짜를 앱이 그대로 보여주면, 9월 31일처럼 있지도 않은
- * 날짜가 교인들께 그대로 나간다. 요일은 그대로 두고 날짜만 달력에 맞춘다.
- */
-function fixDayLabel(label) {
-  const m = String(label ?? '').match(/([월화수목금토일])\s*\(\s*(\d{1,2})\s*일\s*\)/);
-  if (!m) return label;
-  const real = bulletinWeekDate(m[1], Number(m[2]));
-  if (!real) return label;
-  const dom = real.getUTCDate();
-  if (dom === Number(m[2])) return label;
-  console.log(`      · 주보 표기 바로잡음: ${m[1]}(${m[2]}일) → ${m[1]}(${dom}일)`);
-  return `${m[1]}(${dom}일)`;
-}
 
 /**
  * 등록하지 못한 날을 모아 둔다(사역자 알림용 — 아래 notifyVerseFailures 참고).
@@ -897,58 +785,8 @@ function resolveBookName(raw, findBook) {
   return parts[parts.length - 1];
 }
 
-/**
- * 화면에 보여줄 본문 표기("예례미야1장")의 책 이름 오타를 바로잡는다.
- * 등록용 이름 찾기(findBookIn)만 고쳐 두면 verses에는 제대로 들어가지만
- * 주보 카드에는 주보 원문 그대로 "예례미야"가 남는다(2026-09-06 주보 실제
- * 사례). 성경에 있는 이름은 그대로 두고, 한 글자 틀린 것만 고친다.
- */
-function fixPassageBookName(passage, bible) {
-  if (!passage || !bible) return passage;
-  return passage.replace(/^([가-힣]+)(\s*\d+\s*장)$/, (whole, book, rest) => {
-    if (bible[book]) return whole;
-    const fixed = findBookIn(bible, book);
-    return fixed ? `${fixed}${rest}` : whole;
-  });
-}
 
-function pdfText() {
-  if (pdfTextCache == null) {
-    execFileSync('pdftotext', ['-layout', join(dir, 'in.pdf'), join(dir, 'out.txt')]);
-    pdfTextCache = cleanPdfText(readFileSync(join(dir, 'out.txt'), 'utf8'));
-    // 그림을 PDF로 감싼 파일은 글자가 한 자도 안 나온다. 그대로 두면
-    // 아래 모든 칸이 따로따로 빈 채로 실패해서, 원인 하나가 아홉 가지
-    // 고장으로 보인다. 여기서 먼저 한 번에 잡는다.
-    // (캔바는 '다운로드 → PDF 표준'으로 받으면 글자가 글자로 들어간다)
-    const hangul = (pdfTextCache.match(/[가-힣]/g) ?? []).length;
-    if (hangul < 200) {
-      console.log(`[주보] ! PDF에서 한글이 ${hangul}자밖에 안 나옵니다 — 그림만 든 PDF로 보입니다.`);
-      trouble(
-        '주보 PDF에 글자가 없습니다',
-        `PDF에서 한글이 ${hangul}자만 읽혔습니다. 그림을 PDF로 감싼 파일이면 글을 꺼낼 수 ` +
-          '없습니다 — 캔바에서 "다운로드 → PDF 표준"으로 받아 올려 주세요.',
-      );
-    } else {
-      console.log(`[주보] PDF 글자 확인: 한글 ${hangul}자`);
-    }
-  }
-  return pdfTextCache;
-}
 
-/**
- * 주보 PDF에서 뽑은 글에는 눈에 안 보이는 글자가 섞여 나온다. 실제로
- * 2026-09-06 주보의 "토(12일): 예례미야 3장"은 책 이름과 장 사이에 제어
- * 문자가 끼어 있어("예례미야\u00013장") 본문으로 읽히지 않았고, 그날
- * 새벽예배 말씀이 엉뚱한 본문으로 등록됐다.
- *
- * 제어 문자는 칸을 띄운 자리이므로 공백으로 바꾸고, 폭이 없는 글자
- * (zero-width)는 아예 지운다 — 눈에 보이는 글은 그대로 남는다.
- */
-function cleanPdfText(t) {
-  return t
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '');
-}
 
 /**
  * 주보 예배 순서의 "성경봉독" 칸에서 그 주일 본문을 읽어
@@ -1052,28 +890,7 @@ async function syncSundayReading() {
   console.log(`[말씀] 주일 성경봉독 등록: ${date}  ${ref} (${picked.length}절)`);
 }
 
-/**
- * 그 주 새벽예배를 쉰다는 표시 — 주보에 "안식 주간"처럼 적힌다.
- * (정규식을 함수 안에 둔다 — 이 파일 위쪽에서 먼저 불리므로, 바깥 const로
- *  두면 아직 만들어지기 전이라 'before initialization' 오류가 난다.)
- */
-function isRestMark(p) {
-  return /안식주간|새벽기도없음|새벽예배없음|없음|휴무/.test(
-    String(p ?? '').replace(/\s+/g, ''),
-  );
-}
 
-/**
- * 아무 줄에서나 "이번 주는 쉰다"는 표시를 찾을 때 쓰는 엄격한 판정.
- * isRestMark 는 맨 '없음'까지 쉬는 표시로 보는데, 그건 요일 칸 안을 볼 때
- * 얘기다 — 표 아래 아무 줄이나 훑을 때 그렇게 보면 엉뚱한 줄("…없음")이
- * 걸린다. 여기서는 오해의 여지가 없는 낱말만 본다.
- */
-function hasRestNotice(line) {
-  return /안식주간|새벽기도없음|새벽예배없음|새벽예배는없|휴무/.test(
-    String(line ?? '').replace(/\s+/g, ''),
-  );
-}
 
 async function syncDawnVerses() {
 
@@ -1394,35 +1211,7 @@ function notifyAdmins(args) {
  * "0건이면 무조건 문제"로 보면 헛알림이 쌓인다.
  */
 let sectionCounts = null;
-function guardEmptySections(prevCounts) {
-  sectionCounts = {
-    '예배 순서': orderOfWorship.length,
-    '교회 소식': notices.length,
-    '교우 동정': familyNews.length,
-    찬송: hymns.length,
-    성경봉독: scriptures.length,
-    '새벽예배 본문': dawnReadings.length,
-    '예배위원 안내': duty.length,
-    '섬기는 사람들': staff.length,
-    '헌금 표': offering ? 1 : 0,
-  };
-  const gone = [];
-  for (const [name, n] of Object.entries(sectionCounts)) {
-    const was = Number(prevCounts?.[name] ?? 0);
-    if (n === 0 && was > 0) {
-      gone.push(`${name}(지난주 ${was}건)`);
-      trouble(name, `지난 주보엔 ${was}건 있었는데 이번 주엔 하나도 못 읽었습니다`);
-    }
-  }
-  if (gone.length) console.log(`[주보] ! 지난주엔 있었는데 이번 주에 빈 칸: ${gone.join(', ')}`);
-  else console.log('[주보] 빈 칸 지킴이: 지난주에 있던 칸은 모두 읽었습니다');
-}
 
-/** 이번 주 칸별 건수를 남긴다 — 다음 주에 견줄 잣대가 된다 */
-async function recordSectionCounts() {
-  if (TARGET_DATE || !sectionCounts) return; // 지난 주보 다시 보기는 잣대를 덮지 않는다
-  await writeStatusField({ sectionCounts });
-}
 
 async function notifyTroubles() {
   // 지난 주보 다시 보기는 알리지 않는다 — notifyOfferingWarning 쪽 설명 참고
@@ -1461,49 +1250,6 @@ async function notifyTroubles() {
   });
 }
 
-/**
- * 헌금 표 검산 결과를 기록하고, 어긋났으면 사역자에게 알린다.
- *
- * 주보 동기화는 토·일 내내 여러 번 돈다. 같은 경고를 그때마다 다시 보내면
- * 알림이 울려 대기만 하고 아무도 안 보게 된다 — 지난번과 글자까지 똑같으면
- * 기록만 남기고 알림은 건너뛴다.
- */
-async function notifyOfferingWarning() {
-  // 지난 주보를 일부러 다시 돌린 것(TARGET_BULLETIN_DATE)은 알리지 않는다.
-  // 사역자 화면의 상태 칸은 "지금 올라와 있는 주보" 하나를 가리키므로,
-  // 지난 주보 결과로 덮으면 이미 지난 일로 경고가 뜬다 — 실제로 지난 8주를
-  // 되돌아본 뒤 9/27 경고가 남아 한참을 헷갈리게 했다. 기록에 남기기만 한다.
-  if (TARGET_DATE) {
-    if (offeringWarning) console.log(`  (지난 주보 다시 보기 — 알림은 보내지 않습니다)`);
-    return;
-  }
-  let prev = null;
-  try {
-    prev = (await db.doc('syncStatus/bulletin').get()).get('offeringWarning') ?? null;
-  } catch {
-    /* 못 읽으면 새 경고로 본다 */
-  }
-  await writeStatusField({
-    offeringWarning: offeringWarning ?? null,
-    // 어느 주보 이야기인지 함께 적는다 — 경고만 보고는 알 수가 없었다.
-    // 지난 주보를 다시 돌리면 그 주보의 경고가 남으므로 더욱 그렇다.
-    offeringWarningDate: offeringWarning ? date : null,
-    offeringWarnedAt: offeringWarning ? FieldValue.serverTimestamp() : null,
-  });
-  if (!offeringWarning) return;
-  if (offeringWarning === prev) {
-    console.log('  (헌금 표 경고는 지난번과 같아 알림은 보내지 않습니다)');
-    return;
-  }
-  await notifyAdmins({
-    what: '헌금 표',
-    title: '⚠️ 헌금 표가 주보와 맞지 않습니다',
-    body: offeringCheck
-      ? `${date} 주보 — 칸을 더하면 ${offeringCheck.sum}, 인쇄된 합계는 ${offeringCheck.printed}입니다.`
-      : `${date} 주보 헌금 표를 확인해 주세요.`,
-    tag: 'offering-mismatch',
-  });
-}
 
 /** syncStatus/bulletin에 항목만 덧붙인다(다른 값은 건드리지 않는다) */
 async function writeStatusField(fields) {
@@ -1514,144 +1260,14 @@ async function writeStatusField(fields) {
   }
 }
 
-// ── 3.7 설교 노트(괄호 채우기 · 나눔 질문) 추출 ────────────────
-// 주보의 설교 개요에서 "( … )" 빈칸이 있는 문장들과 "[나눔 질문]" 아래
-// 번호 매긴 질문들을 뽑아 앱 메모장에 깔아준다. 접는 주보라 페이지를
-// 반쪽(면) 단위로 나눠 줄을 복원한다.
-function buildFaces() {
-  execFileSync('pdftohtml', ['-xml', '-q', join(dir, 'in.pdf'), join(dir, 'note')], { cwd: dir });
-  const xml = readFileSync(join(dir, 'note.xml'), 'utf8');
-  const pages = [
-    ...xml.matchAll(
-      /<page number="(\d+)"[^>]*height="([\d.]+)"[^>]*width="([\d.]+)"[^>]*>([\s\S]*?)<\/page>/g,
-    ),
-  ];
-  const faces = [];
-  for (const pm of pages) {
-    const pageW = Number(pm[3]);
-    const spans = [
-      ...pm[4].matchAll(
-        /<text top="([\d.]+)" left="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g,
-      ),
-    ].map((m) => ({
-      top: Number(m[1]),
-      left: Number(m[2]),
-      w: Number(m[3]),
-      s: unescapeHtml(m[5].replace(/<[^>]+>/g, '')),
-    }));
-    // 가로 2단(접는 주보)이면 반쪽씩, 아니면 페이지 전체를 한 면으로
-    const halves = pageW > 700 ? [0, 1] : [null];
-    for (const half of halves) {
-      const hs =
-        half === null
-          ? spans
-          : spans.filter((t) => (t.left + t.w / 2 < pageW / 2) === (half === 0));
-      const byLine = new Map();
-      for (const t of hs) {
-        const k = Math.round(t.top / 8);
-        if (!byLine.has(k)) byLine.set(k, []);
-        byLine.get(k).push(t);
-      }
-      // ¶는 "칸 경계"가 아니라 "한 줄 안에서 글자가 멀리 떨어진 자리"일
-      // 뿐이다 — 그 줄에 한 칸만 글이 있으면 ¶가 아예 안 붙어서, 그 글이
-      // 1부 칸인지 2부 칸인지 알 길이 없어진다(2026-09-20 주보에서 2부
-      // 성가대 곡목 "[하나님 없이는]"이 1부 칸으로 넘어갔다). 그래서 각
-      // 조각이 가로로 어디에서 시작하는지를 함께 적어 둔다.
-      const lineCols = [];
-      const lines = [...byLine.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([, sp]) => {
-          sp.sort((a, b) => a.left - b.left);
-          let s = '';
-          let prev = null;
-          const cols = [];
-          for (const t of sp) {
-            if (prev == null) cols.push(t.left);
-            else if (t.left - prev > 14) {
-              s += ' ¶ ';
-              cols.push(t.left);
-            } else s += ' ';
-            s += t.s;
-            prev = t.left + t.w;
-          }
-          lineCols.push(cols);
-          return s;
-        });
-      // 줄 배열에 얹어 둔다 — 쓰는 곳(예배 순서)만 꺼내 보고, 나머지는
-      // 예전처럼 글자만 다룬다.
-      lines.cols = lineCols;
-      faces.push(lines);
-    }
-  }
-  return faces;
-}
 
-function extractNoteLines(faces) {
-  // 괄호 빈칸 표준화: "( ¶ )", "(____)", "(   )" → "(____)"
-  const normBlank = (s) =>
-    s
-      .replace(/\(\s*[¶_\s.·]*\s*\)/g, '(____)')
-      .replace(/¶/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  let best = null;
-  for (const lines of faces) {
-    const nl = lines.map(normBlank);
-    const idxs = nl.map((s, i) => (/\(____\)/.test(s) ? i : -1)).filter((i) => i >= 0);
-    if (idxs.length && (!best || idxs.length > best.count)) {
-      const block = nl.slice(idxs[0], idxs[idxs.length - 1] + 1).filter((s) => s);
-      best = { count: idxs.length, block: block.slice(0, 30) };
-    }
-  }
-  if (best) {
-    console.log(`[설교노트] 괄호 채우기 ${best.count}칸 추출:`);
-    for (const l of best.block) console.log(`    ${l}`);
-  } else {
-    console.log('[설교노트] 괄호 채우기 문장을 찾지 못했습니다.');
-  }
-  return best ? best.block : [];
-}
 
-// "[나눔 질문]" 아래 "1. …" "2. …" 처럼 번호 매긴 문단을 뽑는다.
-// 줄 복원 단계에서 한 질문이 여러 줄로 쪼개져 있으므로, 번호로 시작하는
-// 줄을 새 질문으로 보고 그 다음 줄들은 앞 질문에 이어붙인다.
-function extractShareQuestions(faces) {
-  for (const lines of faces) {
-    const startIdx = lines.findIndex((l) => /나눔\s*질문/.test(l));
-    if (startIdx < 0) continue;
-    const rest = lines.slice(startIdx + 1).filter((s) => s.trim());
-    const qs = [];
-    for (const line of rest) {
-      if (/^\s*\d+\s*[.).]\s*/.test(line)) {
-        qs.push(line.trim());
-      } else if (qs.length) {
-        qs[qs.length - 1] += ` ${line.trim()}`;
-      }
-    }
-    const cleaned = qs
-      .map((q) => q.replace(/^\s*\d+\s*[.).]\s*/, '').replace(/\s+/g, ' ').trim())
-      .filter((q) => q.length > 3)
-      .slice(0, 10);
-    if (cleaned.length) {
-      console.log(`[설교노트] 나눔 질문 ${cleaned.length}개 추출:`);
-      for (const q of cleaned) console.log(`    ${q}`);
-      return cleaned;
-    }
-  }
-  console.log('[설교노트] 나눔 질문을 찾지 못했습니다.');
-  return [];
-}
 
 // ── 3.8 예배 순서·설교·공지·헌금·예배위원·섬기는 사람들 추출 ──────
 // 주보 면(각 반쪽) 텍스트에서 정해진 라벨을 찾아 그 아래 내용을 모은다.
 // 주보 레이아웃이 조금씩 달라져도 버티도록 각 항목은 실패해도 나머지에
 // 영향 없이 빈 값으로 남는다 — 앱 쪽에서는 값이 있는 카드만 보여준다.
 
-/** ¶(면 재구성에서 표시한 열 경계)로만 나눈다 — 표(고정 열) 파싱용. 빈 칸도 자리가
- * 중요하므로 걸러내지 않는다. */
-function splitPillar(raw) {
-  return raw.split('¶').map((s) => s.trim());
-}
 
 const ORDER_LABELS = [
   '성도의 교제', '예배의 부름', '경배와 기도', '성찬식',
@@ -1791,34 +1407,8 @@ const TITLE_WORDS = [
 // 붙은 것도 다 띄어진다(앞 글자를 먹어 버리면 다음 낱말을 놓친다).
 const TITLE_WORD_RE = new RegExp(`(?<=[가-힣])(${TITLE_WORDS.join('|')})`, 'g');
 
-/**
- * 틀릴 수 없는 자리에서만 띄운다 — 예배 순서 내용에도 그대로 쓴다.
- * (한글 낱말 가르기는 여기 넣지 않는다. 교우 이름에 '사랑'·'은혜'가 들어
- *  있으면 "김 사랑집사"처럼 이름이 갈라진다.)
- */
-function spaceMechanical(s) {
-  if (!s) return s;
-  return s
-    .replace(/([,，])(?=\S)/g, '$1 ')
-    .replace(/\s*\/\s*/g, ' / ')
-    .replace(/([가-힣])([A-Za-z])/g, '$1 $2')
-    .replace(/([A-Za-z])([가-힣])/g, '$1 $2')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
 
-/** 설교 제목 — 위의 기계적인 띄어쓰기에 더해, 제목에 늘 나오는 낱말도 띄운다 */
-function spaceTitle(s) {
-  if (!s) return s;
-  return spaceMechanical(s).replace(TITLE_WORD_RE, ' $1').replace(/\s{2,}/g, ' ').trim();
-}
 
-function spaceServiceName(s) {
-  let out = s;
-  for (const [re, to] of SERVICE_NAME_SPACING) out = out.replace(re, to);
-  return out.replace(/\s{2,}/g, ' ').trim();
-}
 
 /** 위 표대로 고치고, 무엇을 고쳤는지 기록에 남긴다 */
 function applyTextFixes(s) {
@@ -1834,66 +1424,6 @@ function applyTextFixes(s) {
 const cleanText = (s) =>
   applyTextFixes(s.replace(/¶/g, ' ').replace(/\s+/g, ' ').trim());
 
-/**
- * 1부/2부에서 서로 다른 항목의 두 칸(줄바꿈으로 이어붙임).
- *
- * 두 칸이 다 찬 줄은 마지막 두 ¶ 조각이 곧 1부·2부다. 문제는 한 칸만 찬
- * 줄이다 — 특송 곡목처럼 한쪽 부에만 있는 줄에는 ¶가 안 붙어서 예전에는
- * 무조건 1부로 넣었고, 그래서 2026-09-20 주보의 2부 성가대 곡목
- * "[하나님 없이는]"이 1부 칸에 가 붙고 성가대는 곡목 없이 남았다.
- *
- * 이제는 그 줄이 가로로 어디에서 시작하는지를 본다. 두 칸이 다 찬 줄에서
- * 1부·2부 칸의 가로 자리를 먼저 배우고, 한 칸짜리 줄은 그중 가까운 쪽에
- * 넣는다 — 주보에 찍힌 그대로.
- */
-function orderVaryCols(detailLines, detailCols = []) {
-  const rows = detailLines.map((raw, i) => ({
-    pillars: raw.split('¶').map((s) => s.trim()),
-    cols: detailCols[i] ?? [],
-  }));
-
-  // 두 칸이 다 찬 줄에서 1부·2부 칸의 가로 자리를 배운다(가운데 맞춤으로
-  // 찍힌 칸도 있어 여러 줄의 평균을 쓴다)
-  const x1 = [];
-  const x2 = [];
-  for (const r of rows) {
-    if (r.pillars.length >= 2 && r.cols.length >= 2) {
-      x1.push(r.cols[r.cols.length - 2]);
-      x2.push(r.cols[r.cols.length - 1]);
-    }
-  }
-  const avg = (a) => (a.length ? a.reduce((m, n) => m + n, 0) / a.length : null);
-  const mid = x1.length && x2.length ? (avg(x1) + avg(x2)) / 2 : null;
-
-  const c1 = [];
-  const c2 = [];
-  for (const { pillars, cols } of rows) {
-    if (pillars.length === 1) {
-      if (!pillars[0]) continue;
-      // 배운 자리가 없으면 예전처럼 1부로 — 한 부만 드리는 주보도 있다
-      const left = cols[0];
-      if (mid != null && left != null && left >= mid) c2.push(pillars[0]);
-      else c1.push(pillars[0]);
-      continue;
-    }
-    const a = pillars[pillars.length - 2];
-    const b = pillars[pillars.length - 1];
-    if (a) c1.push(a);
-    if (b) c2.push(b);
-  }
-  if (!c1.length && c2.length) {
-    const last = c2[c2.length - 1];
-    const m = last.split(/\s{2,}/).map((s) => s.trim()).filter(Boolean);
-    if (m.length >= 2) {
-      c2[c2.length - 1] = m.slice(1).join(' ');
-      c1.push(m[0]);
-    }
-  }
-  return {
-    service1: c1.map(cleanText).filter(Boolean).join('\n'),
-    service2: c2.map(cleanText).filter(Boolean).join('\n'),
-  };
-}
 
 // 접두어만 보면 '찬송'이 '찬송가'까지 집어삼키므로, 라벨 바로 뒤가
 // 공백·'*'·'.'(점선 구분선)·끝 중 하나일 때만(=단어 경계) 라벨로 인정한다.
@@ -1902,50 +1432,8 @@ function orderVaryCols(detailLines, detailCols = []) {
 /** 띄어쓰기를 뗀 모양 — 주보마다 띄어쓰기가 달라 비교는 뗀 모양으로 한다 */
 const squash = (s) => String(s).replace(/\s+/g, '');
 
-/**
- * 줄 맨 앞이 예배 순서 항목 이름인지 본다.
- *
- * 띄어쓰기는 무시한다 — 2026-10-04 주보는 PDF 안에 띄어쓰기가 아예 없이
- * 찍혀 나왔다("1부특송", "허성영목사"). 그래서 "1부 특송"을 못 알아보고
- * 1부·2부 특송이 둘 다 봉헌 칸에 쏟아져 들어갔다.
- *
- * 이름 바로 뒤에 한글이 더 붙어 있으면 그건 더 긴 낱말이지 이 항목이
- * 아니다("찬송"과 "찬송가", "성찬"과 "성찬식"). 그때만 아니라고 본다 —
- * 뒤에 '*'·'['·숫자·점선이 붙거나 거기서 끝나면 이 항목이 맞다.
- */
-function matchOrderLabel(t) {
-  const ts = squash(t);
-  return ORDER_LABELS.find((l) => {
-    const ls = squash(l);
-    if (!ts.startsWith(ls)) return false;
-    const next = ts[ls.length];
-    return next === undefined || !/[가-힣]/.test(next);
-  });
-}
 
-/**
- * 원문에서 항목 이름이 차지한 글자 수 — 띄어쓰기를 뗀 모양으로 맞췄으므로
- * 원문에서 몇 글자를 떼어내야 하는지 따로 세어 준다.
- */
-function labelLen(t, label) {
-  const need = squash(label).length;
-  let seen = 0;
-  for (let i = 0; i < t.length; i++) {
-    if (!/\s/.test(t[i])) seen++;
-    if (seen === need) return i + 1;
-  }
-  return t.length;
-}
 
-// 몇몇 항목 라벨은 원본 PDF에서 한 글자씩 넓게 벌려 크게 강조한다
-// ("찬       양", "봉       헌") — 일반 공백 정리(연속 공백을 하나로)로는
-// 여전히 "찬 양"처럼 한 칸이 남아 라벨과 안 맞는다. 줄 맨 앞에서 "한 글자 +
-// 넓은 공백"이 반복되면 그 부분만 붙여 라벨로 인식되게 한다(뒤에 이어지는
-// 일반 문장·다른 줄에는 영향 없음 — 항상 줄 맨 앞에서만 본다).
-function collapseSpacedHeading(s) {
-  const m = s.match(/^((?:[가-힣]\s{2,}){1,4}[가-힣])(?=[\s.]|$)/);
-  return m ? m[1].replace(/\s+/g, '') + s.slice(m[1].length) : s;
-}
 
 // 2026-09-06부터 "일어서 주십시오" 표시가 라벨 뒤에 붙는 '*' 대신, 라벨
 // 앞에 붙는 '✻'(또는 '＊') 기호로 바뀌었다 — 라벨 매칭 전에 떼어내고,
@@ -1967,322 +1455,6 @@ const SERVICE_TIME = /(?:오전|오후)\s*\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{
 /** 예배 이름처럼 보이는 줄인가 — "…예배", "…연합예배" 등 */
 const SERVICE_NAME_LINE = /예배$/;
 
-/** 1면 — 예배 순서(1부/2부 다른 부분은 두 칸) + 설교 제목/본문/설교자 */
-function extractOrderAndSermon(lines) {
-  const raw = [];
-  let serviceHeading = null;
-  // 예배 순서가 시작되기 전에 나오는 줄들(날짜·예배 이름·시각)
-  const headLines = [];
-  // 야외예배 주보는 pdftohtml 스팬 사이 공백이 두 칸 이상으로 나오기도 해
-  // 라벨 매칭 전에 연속 공백을 하나로 줄인다(정상 주보엔 영향 없음). 넓게
-  // 벌려 찍은 라벨("찬       양")은 그 정리로 없어지지 않는 공백 한 칸이
-  // 남으므로, 먼저 그 형태를 붙인 뒤에 정리한다.
-  // '✻'(일어서 표시)는 라벨 앞에 붙어 나오므로, 줄 안 넓게 벌린 라벨을
-  // 붙이는 collapseSpacedHeading보다 먼저 떼어내야 한다(안 그러면
-  // "✻  입       례"의 "입       례"가 맨 앞이 아니게 되어 못 붙는다).
-  // 뗀 표시는 stars[]에 같은 줄 번호로 따로 기억해 둔다.
-  const cleaned = [];
-  const stars = [];
-  // 각 줄의 ¶ 조각이 가로로 어디에서 시작하는지(buildFaces에서 적어 둔 것) —
-  // 한 칸만 찬 줄이 1부인지 2부인지 가릴 때 쓴다
-  const lineCols = lines.cols ?? [];
-  const colsArr = [];
-  lines.forEach((raw2, idx) => {
-    let l = raw2.trim();
-    const star = STAR_PREFIX.test(l);
-    if (star) l = l.replace(STAR_PREFIX, '');
-    l = collapseSpacedHeading(l).replace(/\s+/g, ' ');
-    if (!l) return;
-    cleaned.push(l);
-    stars.push(star);
-    colsArr.push(lineCols[idx] ?? []);
-  });
-  // 서식이 바뀐 주보를 살필 때 — 읽어들인 줄을 그대로 남긴다
-  // (워크플로 입력 debug_order로 켠다)
-  if (process.env.DEBUG_ORDER) {
-    console.log('[예배순서] 읽어들인 줄:');
-    cleaned.forEach((l, n) =>
-      console.log(
-        `   ${String(n).padStart(3)}${stars[n] ? '*' : ' '} ${l}   [칸@${(colsArr[n] ?? []).join(',')}]`,
-      ),
-    );
-  }
-
-  for (let i = 0; i < cleaned.length; i++) {
-    let t = cleaned[i];
-    // 예배 순서는 축도에서 끝난다. 그 아래 칸에는 "표는 일어서 주시기
-    // 바랍니다" 같은 안내와 새벽예배·금요영성집회 본문표가 이어지는데,
-    // 라벨이 없는 줄이라 그냥 두면 마지막 항목(축도) 내용으로 끌려 들어간다
-    // — 2026-09-13 주보에서 축도 칸에 한 주치 새벽예배 본문표가 통째로
-    // 들어가 엉망이 됐다. 안내가 시작되면 거기서 멈춘다.
-    //
-    // 예전에는 '✻'가 붙은 줄만 안내로 봤는데, 별표를 안 쓰거나 다른 글자를
-    // 쓴 주보에서는 그냥 지나쳐 버렸다. 이제 별표 여부와 상관없이 본다.
-    if (raw.length && ORDER_END.test(t)) break;
-
-    const star = stars[i];
-    // 이 줄 ¶ 조각들의 가로 자리 — 아래에서 라벨 조각을 떼며 함께 따라간다
-    let tCols = colsArr[i] ?? [];
-    // "경배와 기도"가 이미 있는 주보(1부/2부 서식)에서는 그 칸 안에 드는
-    // 글을 새 항목으로 떼어내지 않는다 — 위 INSIDE_WORSHIP_SET 설명 참고
-    const inWorshipSet = raw.some((r) => r.name === '경배와 기도');
-    const keepAsDetail = (l) => !!l && inWorshipSet && INSIDE_WORSHIP_SET.has(l);
-    const found = matchOrderLabel(t);
-    if (keepAsDetail(found)) {
-      if (raw.length) {
-        if (star) {
-          raw[raw.length - 1].detailLines.push('*');
-          raw[raw.length - 1].detailCols.push([]);
-        }
-        raw[raw.length - 1].detailLines.push(cleaned[i]);
-        raw[raw.length - 1].detailCols.push(colsArr[i] ?? []);
-      }
-      continue;
-    }
-    let label = found;
-    // "참회의 기도/신앙고백"·"교회소식 / 새가족환영"처럼 긴 라벨은 칸이 좁으면
-    // 원본 PDF 자체에서 두 줄로 줄바꿈돼 나온다("참회의" / "기도/신앙고백*") —
-    // 이 줄이 어떤 라벨의 앞부분과 정확히 일치하면 다음 줄과 이어붙여 다시
-    // 확인한다. 안 그러면 라벨을 못 찾아 앞 항목 상세줄로 잘못 붙어버린다.
-    let j = i;
-    while (
-      !label &&
-      ORDER_LABELS.some((l) => squash(l) !== squash(t) && squash(l).startsWith(squash(t))) &&
-      j + 1 < cleaned.length
-    ) {
-      j++;
-      t = `${t} ${cleaned[j]}`;
-      tCols = [...tCols, ...(colsArr[j] ?? [])];
-      label = matchOrderLabel(t);
-    }
-    if (label) {
-      i = j;
-      // 큰 흐름 구간 제목(모임/말씀/성찬/파송) 밑에 붙는 작은 부제는 독립된
-      // 항목이 아니라 그 제목에 고정으로 딸린 설명일 뿐이다(HEADER_SUBTITLE
-      // 에서 이미 채움) — 원문에서 만나도 새 항목을 만들지 않고 건너뛴다.
-      // 2026-09-06부터 라벨과 내용 사이를 점선(".......")으로 잇는 항목이
-      // 있다 — 내용에 점선이 그대로 남지 않게 앞쪽 공백·점을 걷어낸다.
-      const restRaw = t.slice(labelLen(t, label)).replace(/^[\s.]+/, '');
-      // 라벨 바로 뒤의 ¶ 하나는 "라벨 칸과 내용 칸의 경계"지, 1부 칸이
-      // 비었다는 뜻이 아니다. 떼지 않으면 한 칸짜리 내용이 늘 2부로 밀린다
-      // (2026-09-13 주보의 "성도의 교제 ¶ 교회 소식"이 2부 칸에 들어갔다).
-      const rest = restRaw.replace(/^¶\s*/, '');
-      // 라벨 조각을 뗀 만큼 가로 자리도 앞에서 덜어낸다
-      const restCols = rest === restRaw ? tCols : tCols.slice(1);
-      // 큰 흐름 구간 제목("말씀" 등)과 그 아래 첫 항목이 같은 줄에 ¶로
-      // 붙어 나오기도 한다("말씀 ¶ 교회의 기도 ......."나 "모임 ¶  ¶
-      // 공동체 소식") — ¶ 뒤가 다른 라벨로 시작하면 구간 제목과 그 항목을
-      // 각각 따로 만든다.
-      // 구간 제목과 그 아래 첫 항목이 한 줄에 붙어 나오는지 볼 때는 떼기 전
-      // 상태(restRaw)로 판단한다 — 위에서 뗀 ¶이 바로 그 경계이기 때문이다.
-      const afterPillar = restRaw.replace(/^(?:¶\s*)+/, '');
-      const afterCols = tCols.slice((restRaw.match(/^(?:¶\s*)+/)?.[0].match(/¶/g) ?? []).length);
-      // ¶ 뒤 항목 앞에 "✻"(일어서기 표시)가 붙어 오기도 한다 — 떼고 봐야
-      // 이름을 알아본다. 2026-12-06 주보의 "파송 ¶ ✻ 결단의찬양"에서
-      // 결단의 찬양을 못 알아봐 항목이 통째로 사라졌다.
-      const afterStar = /^[✻*]\s*/.test(afterPillar);
-      const afterBody = afterPillar.replace(/^[✻*]\s*/, '');
-      const pillarLabel = afterPillar !== restRaw ? matchOrderLabel(afterBody) : null;
-      // 부제("세상으로" 등)가 옆 항목("축복과 파송")과 ¶로 한 줄에 붙어 나오면
-      // 부제만 버리고 그 항목은 살린다.
-      if (DECORATIVE_SUBTITLES.has(label)) {
-        if (pillarLabel) {
-          raw.push({
-            name: pillarLabel,
-            detailLines: [
-              ...(star || afterStar ? ['*'] : []),
-              afterBody.slice(labelLen(afterBody, pillarLabel)).replace(/^[\s.]+/, ''),
-            ],
-            detailCols: [...(star || afterStar ? [[]] : []), afterCols],
-          });
-        } else if (afterPillar.trim() && raw.length) {
-          // ¶ 뒤가 라벨이 아니면 바로 앞 항목의 내용이다 — 부제만 버리고
-          // 그 글은 앞 항목에 붙인다.
-          // 2026-12-06 주보의 "세상으로 ¶ [주의 사랑을 주의 선하심을 /
-          // 에벤에셀 하나님]"에서 결단의 찬양 곡 제목이 통째로 사라졌다.
-          const prev = raw[raw.length - 1];
-          prev.detailLines.push(afterPillar.trim());
-          prev.detailCols.push(afterCols);
-        }
-        continue;
-      }
-      const isHeader = HEADER_LABELS.has(label);
-      // ¶ 뒤에 라벨처럼 보이는 글이 와도, 앞이 구간 제목(모임·말씀·성찬·파송)일
-      // 때만 새 항목으로 갈라낸다. 보통 항목에서는 ¶ 뒤가 1부·2부 칸 내용이다 —
-      // 2026-09-13 주보의 "경배와 기도 ¶ 참회의 기도 / 신앙고백* ¶ 찬양팀*"에서
-      // "참회의 기도"를 새 항목으로 갈라내는 바람에 경배와 기도 칸이 비고,
-      // 뒤따르는 찬송·기도·특송 줄이 전부 그 한 항목에 쏟아져 들어갔다.
-      const subLabel = isHeader ? pillarLabel : null;
-      const subtitle = isHeader ? HEADER_SUBTITLE[label] : undefined;
-      // 구간 제목은 그 구간 세로 칸의 가운데 높이에 찍혀서, 항목 줄 순서로는
-      // 구간의 첫 항목보다 뒤에 나오기도 한다("봉헌" 다음에 "성찬") — 서식상
-      // 그 구간에 속하는 앞 항목이 바로 앞에 있으면 제목을 그 앞으로 당긴다.
-      const pull = HEADER_PULL_BEFORE[label];
-      const lastRaw = raw[raw.length - 1];
-      if (isHeader && pull && lastRaw && !lastRaw.isHeader && pull.has(lastRaw.name)) {
-        raw.splice(raw.length - 1, 0, { name: label, isHeader, subtitle, detailLines: [], detailCols: [] });
-        if (subLabel) {
-          raw.push({
-            name: subLabel,
-            detailLines: [
-              ...(afterStar ? ['*'] : []),
-              afterBody.slice(labelLen(afterBody, subLabel)).replace(/^[\s.]+/, ''),
-            ],
-            detailCols: [...(afterStar ? [[]] : []), afterCols],
-          });
-        }
-        continue;
-      }
-      if (subLabel) {
-        raw.push({
-          name: label,
-          isHeader,
-          subtitle,
-          detailLines: star ? ['*'] : [],
-          detailCols: star ? [[]] : [],
-        });
-        raw.push({
-          name: subLabel,
-          detailLines: [
-            ...(afterStar ? ['*'] : []),
-            afterBody.slice(labelLen(afterBody, subLabel)).replace(/^[\s.]+/, ''),
-          ],
-          detailCols: [...(afterStar ? [[]] : []), afterCols],
-        });
-      } else {
-        raw.push({
-          name: label,
-          isHeader,
-          subtitle,
-          detailLines: star ? ['*', rest] : [rest],
-          detailCols: star ? [[], restCols] : [restCols],
-        });
-      }
-    } else if (raw.length) {
-      if (star) {
-        raw[raw.length - 1].detailLines.push('*');
-        raw[raw.length - 1].detailCols.push([]);
-      }
-      raw[raw.length - 1].detailLines.push(cleaned[i]);
-      raw[raw.length - 1].detailCols.push(colsArr[i] ?? []);
-    } else {
-      // 예배 순서 항목이 시작되기 전의 줄들 — 날짜·예배 이름·시각 등.
-      // 여기서 바로 판단하지 않고 모아 두었다가, 아래에서 시각이 몇 개인지
-      // 세어 단일 예배인지 가린다.
-      const t = cleanText(cleaned[i]);
-      if (t) headLines.push(t);
-    }
-  }
-  /**
-   * 예배가 하나인가 — 시각이 몇 번 적혔는지로 가린다.
-   *
-   * 1부·2부가 있는 주보는 머리에 시각이 둘 적힌다:
-   *     이른 비(1부 8:50AM) ¶ 큰 비(2부 11AM)
-   * 하나뿐인 주보는 하나만 적힌다(괄호가 있든 없든) —
-   *     주일 야외예배 (오전 10시)        / 추수감사주일연합예배 + 오전11시
-   *
-   * 예전에는 "(오전 10시)"처럼 괄호가 있을 때만 단일 예배로 봤다. 그래서
-   * 2026-11-22 추수감사주일 연합예배가 괄호 없이 시각만 찍혔다고 1부·2부로
-   * 갈려 나왔다. 괄호가 아니라 시각 개수로 가린다 — 시간이 하나면 예배도
-   * 하나다.
-   */
-  const times = headLines.join(' | ').match(SERVICE_TIME) ?? [];
-  if (times.length === 1) {
-    const time = times[0].trim();
-    const at = headLines.findIndex((l) => l.includes(time));
-    const line = headLines[at] ?? time;
-    // 시각만 달랑 있는 줄이면 바로 앞의 예배 이름 줄과 묶는다
-    if (line.replace(/\s+/g, '') === time.replace(/\s+/g, '')) {
-      let name = '';
-      for (let k = at - 1; k >= 0 && k >= at - 2; k--) {
-        if (SERVICE_NAME_LINE.test(headLines[k].replace(/\s+/g, ''))) name = headLines[k];
-        break;
-      }
-      serviceHeading = name ? `${spaceServiceName(name)} (${time})` : time;
-    } else {
-      serviceHeading = spaceServiceName(line);
-    }
-  }
-
-  if (!raw.length) return { order: [], sermon: null, serviceHeading };
-
-  const scriptureItem = raw.find((r) => r.name === '성경봉독');
-  const sermonItem = raw.find((r) => r.name === '설교');
-  let scripture = '';
-  let preacher = '';
-  const titleParts = [];
-  if (scriptureItem) {
-    for (const l of scriptureItem.detailLines) {
-      // 라벨 앞에 붙어 있던 '✻'를 예전처럼 조각으로 되돌려 넣은 것 —
-      // 실제 본문·제목 내용이 아니므로 여기서는 건너뛴다.
-      if (!l || l === '*') continue;
-      if (!scripture && SCRIPTURE_LIKE.test(l)) scripture = cleanText(l.replace(/\([^)]*\)/g, ''));
-      else titleParts.push(l);
-    }
-  }
-  if (sermonItem) {
-    const rest = [];
-    for (const l of sermonItem.detailLines) {
-      if (!l || l === '*') continue;
-      if (!preacher && PREACHER_SUFFIX.test(l)) preacher = cleanText(l);
-      else rest.push(l);
-    }
-    titleParts.push(...rest);
-    // 평소 설교 항목 상세줄은 제목(+가끔 줄바꿈) 1~2개뿐이다 — 이보다 많으면
-    // ORDER_LABELS에 없는 새 예배 순서(이번 "선교사 파송" 같은 경우)가 라벨로
-    // 안 끊기고 그대로 설교 항목에 붙어버렸을 가능성이 크다. 이때 잠자코
-    // 넘어가면 설교 제목이 뒤섞인 채로 조용히 배포되니, 관리자 오류 탭에
-    // 남겨 사람이 알아채기 전에 먼저 알 수 있게 한다(동기화 자체는 계속 진행).
-    if (rest.length > 2) {
-      const msg = `주보 동기화: "설교" 항목 상세줄이 ${rest.length}개(평소 1~2개)라 다른 예배 순서가 섞였을 수 있음 — "${rest.join(' / ')}"`;
-      console.log(`  ! ${msg}`);
-      db.collection('errorLogs')
-        .add({ message: msg.slice(0, 1000), path: 'sync-bulletin(자동 진단)', ua: 'GitHub Actions', ts: Date.now() })
-        .catch(() => {});
-    }
-  }
-  const title = spaceTitle(cleanText(titleParts.join(' ')));
-
-  const order = raw.map((item) => {
-    // 큰 흐름 구간 제목(모임/말씀/성찬/파송) — 부제(subtitle)만 있고
-    // 화면에서 일반 항목과 다르게(굵은 제목처럼) 보여준다.
-    if (item.isHeader) return { name: item.name, isHeader: true, subtitle: item.subtitle ?? '' };
-    if (item.name === '성경봉독') return { name: item.name, shared: scripture };
-    if (item.name === '설교') return { name: item.name, shared: preacher };
-    if (VARY_LABELS.has(item.name))
-      return { name: item.name, ...orderVaryCols(item.detailLines, item.detailCols) };
-    // 라벨 바로 뒤에 붙어 있던 '*'가 조각으로 혼자 떨어져 나오면(예: "* · 인도자")
-    // 맨 앞이 아니라 맨 뒤에 붙여 "인도자*"처럼 자연스럽게 보이게 한다.
-    const pieces = item.detailLines
-      .flatMap((l) => l.split('¶'))
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const hasStar = pieces.some((p) => p === '*');
-    const shared =
-      spaceMechanical(cleanText(pieces.filter((p) => p !== '*').join(' · '))) +
-      (hasStar ? '*' : '');
-    return { name: item.name, shared };
-  });
-
-  // 어떤 항목이 어떤 내용으로 들어갔는지 늘 기록에 남긴다 — 칸이 밀리거나
-  // 항목이 통째로 사라지는 일이 있어(2026-09-13 축도·경배와 기도) 로그만
-  // 봐도 바로 알아볼 수 있게 한다.
-  console.log('[예배순서] 만들어진 항목:');
-  for (const o of order) {
-    const v = o.isHeader
-      ? `(구간 제목) ${o.subtitle ?? ''}`
-      : o.shared !== undefined
-        ? o.shared
-        : `1부=[${(o.service1 ?? '').replace(/\n/g, ' / ')}] 2부=[${(o.service2 ?? '').replace(/\n/g, ' / ')}]`;
-    console.log(`   · ${o.name}: ${v}`);
-  }
-
-  return {
-    order,
-    sermon: title || preacher || scripture ? { title, scripture, preacher } : null,
-    serviceHeading,
-  };
-}
 
 // 새벽예배 칸은 "책이름 N장" 아니면 QT 교재를 보는 "생명의 삶" 둘 중 하나뿐이다
 // (syncDawnVerses 쪽 주석 참고) — 칸 사이 공백이 몇 칸인지로 나누면 그 주 PDF의
@@ -2290,421 +1462,16 @@ function extractOrderAndSermon(lines) {
 // 이 두 형태 자체를 패턴으로 찾아 나눈다.
 // 책이름과 장 사이 공백은 있을 수도 없을 수도 있다("이사야 39장"/"이사야39장").
 const DAWN_CELL = /[가-힣A-Za-z]+\s*\d+장|생명의\s*삶/g;
-/** DAWN_CELL과 같은 판정을 공백을 아예 지운 문자열에 대해 쓸 때(줄 뒤섞임 대응용) */
-function looksLikeDawnPassage(p) {
-  const s = p.replace(/\s+/g, '');
-  return /[가-힣A-Za-z]+\d+장/.test(s) || /생명의삶/.test(s) || isRestMark(s);
-}
 
-/**
- * 1면 — 예배 순서 아래 "새벽예배 / 금요성령집회" 본문표.
- *
- * 예전 서식 — "새벽예배" 줄 바로 아래 요일 칸 한 줄(화(4일) 등 5개), 그
- * 다음 줄에 본문이 공백으로 나란히 있고 마지막 한 칸(¶ 구분)만 금요성령집회.
- *
- * 2026-09-06부터 생긴 서식 — 요일마다 "화(8일):이사야39장"처럼 한 줄에
- * 요일·날짜·본문이 같이 찍힌다. 이 표가 "섬기는 사람들" 표와 같은 면에
- * 나란히 배치돼(pdftohtml이 반쪽 페이지를 통째로 한 칸으로 보므로) 줄
- * 순서만으로는 두 표 내용이 뒤섞여 나온다 — 그래서 줄 순서에 기대지 않고
- * 이 패턴 자체를 면 전체에서 찾는다. 금요성령집회 칸도 같은 "금(N일):"
- * 표기를 쓰지만 내용이 "책 N장"/"생명의 삶" 형태가 아니라("…강해") 그
- * 형태로 새벽예배 쪽과 구분한다.
- */
-function extractDawnReadings(lines) {
-  const hdrIdx = lines.findIndex((l) => /^새벽예배/.test(l.trim()));
-  if (hdrIdx >= 0 && hdrIdx + 2 < lines.length) {
-    const days = splitPillar(lines[hdrIdx + 1].trim()).filter(Boolean);
-    const pillarParts = lines[hdrIdx + 2].trim().split('¶').map((s) => s.trim());
-    const fridayPassage = pillarParts.length > 1 ? pillarParts.pop() : '';
-    const dawnText = pillarParts.join(' ');
-    DAWN_CELL.lastIndex = 0;
-    const matched = [...dawnText.matchAll(DAWN_CELL)].map((m) => m[0].replace(/\s+/g, ' ').trim());
-    // 어느 칸도 "책 N장"/"생명의 삶" 형태가 아니면(예: 서식이 아예 바뀜) 아래로 대체
-    const dawnPassages = matched.length
-      ? matched
-      : dawnText.split(/\s{2,}/).map((s) => s.trim()).filter(Boolean);
-    const dawn = [];
-    const dawnCount = Math.max(0, days.length - 1);
-    // 그 주 새벽예배를 통째로 쉬면 칸마다 본문을 적는 대신 한 칸으로 합쳐
-    // 안내만 적는다 — 2026-12-20 주보가 그랬다.
-    //    화(22일) 수(23일) 목(24일) 금(25일) 토(26일) │ 금(25일)
-    //    안식주간(성탄의 평안 속에 가정에서 쉼을 누리시기 바랍니다)
-    // 이걸 한 칸짜리 본문으로 읽으면 앱에는 화요일만 덩그러니 나오고
-    // 나머지 요일이 사라진다. 주보 그대로 요일은 다 보여 주고, 안내는
-    // 표 아래 한 줄로 따로 내보낸다.
-    if (dawnPassages.length === 1 && dawnCount > 1 && hasRestNotice(dawnPassages[0])) {
-      for (let i = 0; i < dawnCount; i++) dawn.push({ day: days[i], passage: '' });
-      return {
-        dawn,
-        friday: days.length > dawnCount ? { day: days[days.length - 1], passage: '' } : null,
-        note: cleanText(dawnPassages[0]),
-      };
-    }
-    for (let i = 0; i < Math.min(dawnCount, dawnPassages.length); i++) {
-      dawn.push({ day: days[i], passage: dawnPassages[i] });
-    }
-    if (dawn.length) {
-      const friday =
-        fridayPassage && days.length ? { day: days[days.length - 1], passage: fridayPassage } : null;
-      return { dawn, friday };
-    }
-  }
-  // 예전 형태로 못 찾았으면(표 자체가 바뀌었거나 위 표가 다른 표와 뒤섞였으면)
-  // "요일(N일):본문" 패턴 자체를 면 전체에서 찾는다 — 줄 순서·인접 여부에
-  // 기대지 않으므로 다른 표와 섞여도 영향받지 않는다.
-  const DAY_CELL = /(?<![가-힣])([월화수목금토일])\((\d{1,2})일\)\s*[:：]\s*([^\n¶]+)/g;
-  const found = [];
-  for (const l of lines) {
-    for (const m of l.matchAll(DAY_CELL)) {
-      found.push({ day: `${m[1]}(${m[2]}일)`, passage: cleanText(m[3]) });
-    }
-  }
-  if (!found.length) return { dawn: [], friday: null };
-  const dawn = [];
-  const rest = [];
-  const seen = new Set();
-  for (const f of found) {
-    if (looksLikeDawnPassage(f.passage) && !seen.has(f.day)) {
-      seen.add(f.day);
-      dawn.push(f);
-    } else {
-      rest.push(f);
-    }
-  }
-  const friday = rest.find((f) => f.day.startsWith('금')) ?? null;
-  return { dawn, friday };
-}
 
 const HAS_HANGUL = /[가-힣]/;
 const HYMN_HEADER = /^찬송가\s*(\d+)\s*장\s*\[([^\]]+)\]/;
 // "책이름 [English] 장:절" — 대괄호 안이 영문 책이름인 줄만 성경 본문 시작으로 본다
 const READING_HEADER = /^([가-힣A-Za-z0-9() ]+?)\s*\[([A-Za-z][^\]]*)\]\s*(\d+[:.]\d+(?:[-–]\d+)?)/;
 
-/**
- * 1면 왼쪽 — 찬송가 가사·성경 본문 전체(있는 만큼만). 야외예배처럼 예배 순서와
- * 별도로 가사·본문이 통째로 인쇄된 주보에만 있다 — 없으면 조용히 빈 배열.
- * 언어는 줄에 한글이 있는지로 판정한다(한글 없으면 영어로 본다).
- * orderFace·noticesFace는 "책이름 [영문] 장:절" 같은 참조 한 줄이 섞여 들어와
- * 뒤따르는 무관한 줄까지 본문으로 삼켜버리므로 미리 제외해서 받는다.
- */
-function extractHymnsAndScriptures(faces, excludeFaces) {
-  const hymns = new Map(); // 장 번호 → { number, titleKo, titleEn, lyricsKo:[], lyricsEn:[] }
-  const scriptures = new Map(); // "책이름 장:절" → { reference, textKo:[], textEn:[] }
-  const seen = new Set(); // 인쇄용으로 양면 중복된 페이지(영어 가사 삽지 등) 걸러내기
-  // 찬송가 삽지 면이 "1,2,3절" → (다른 면에서) "4,5,6절"처럼 번호만 이어서
-  // 같은 가사가 통째로 또 인쇄되는 경우가 실제로 있었다(원본 PDF 자체의
-  // 조판 문제로 보임 — 절 번호가 이어져 있어 seen의 그대로-일치 비교로는
-  // 못 걸러짐). 같은 찬송·같은 언어 가사를 이미 다 모았으면 그 언어의
-  // 면이 또 나와도 건너뛴다.
-  const hymnLangDone = new Set(); // "장번호:ko"|"장번호:en"
 
-  for (const f of faces) {
-    if (excludeFaces.includes(f)) continue;
-    const sig = f.join('\n');
-    if (seen.has(sig)) continue;
-    seen.add(sig);
 
-    let cur = null; // { kind: 'hymn'|'scripture', key }
-    // 성경 본문은 "10.  느헤미야가…"처럼 한글 문단에만 절 번호가 인쇄되고,
-    // 바로 뒤따르는 영어 문단에는 번호가 없다(원본 PDF 자체가 그렇게
-    // 조판됨) — 한글 줄에서 절 번호를 보면 기억해뒀다가, 그다음 처음 나오는
-    // 영어 문단 앞에 같은 번호를 붙여준다(줄바꿈으로 이어지는 문단의 두
-    // 번째 줄부터는 다시 붙이지 않는다).
-    const VERSE_NUM = /^(\d{1,3})\s*[.．]\s*/;
-    let pendingVerseNum = null;
-    for (const raw of f) {
-      // '¶'는 원본 디자인의 장식 따옴표(" ")가 폰트 인식 오류로 깨져 나온
-      // 것이라(cleanText 쪽 주석 참고) 찬송가 가사·성경 본문에서도 항상
-      // 제거한다 — 안 그러면 "1. ¶ This is my Father's world…"처럼
-      // 화면에 그대로 보인다.
-      const t = raw.replace(/¶/g, ' ').replace(/\s{2,}/g, ' ').trim();
-      if (!t) continue; // 문단 중간의 빈 span 줄 — cur는 끊지 않는다
 
-      const hm = t.match(HYMN_HEADER);
-      if (hm) {
-        const number = hm[1];
-        const title = hm[2].trim();
-        const lang = HAS_HANGUL.test(title) ? 'ko' : 'en';
-        if (!hymns.has(number)) {
-          hymns.set(number, { number, titleKo: '', titleEn: '', lyricsKo: [], lyricsEn: [] });
-        }
-        hymns.get(number)[lang === 'ko' ? 'titleKo' : 'titleEn'] = title;
-        const langKey = `${number}:${lang}`;
-        if (hymnLangDone.has(langKey)) {
-          // 같은 찬송·같은 언어 가사를 이미 다 모았다 — 번호만 이어서
-          // 또 나온 중복 면이니 이번 면의 가사는 쌓지 않는다.
-          cur = null;
-        } else {
-          hymnLangDone.add(langKey);
-          cur = { kind: 'hymn', key: number };
-        }
-        pendingVerseNum = null;
-        continue;
-      }
-
-      const rm = t.match(READING_HEADER);
-      if (rm) {
-        const korBook = rm[1].trim();
-        const ref = rm[3].replace('.', ':');
-        const key = `${korBook} ${ref}`;
-        if (!scriptures.has(key)) scriptures.set(key, { reference: key, textKo: [], textEn: [] });
-        cur = { kind: 'scripture', key };
-        pendingVerseNum = null;
-        continue;
-      }
-
-      // 페이지 맨 아래 교회 주소·연락처 안내(📍…)가 본문 마지막 줄과 같은
-      // 가로줄에 붙어 나오는 경우가 있어(찬송가 가사·성경 본문 모두), 그
-      // 표시를 만나면 그 앞부분까지만 본문으로 쓰고 이후 줄은 무시한다 —
-      // 안 그러면 "...that had been made known to them. 📍5925 W. Las
-      // Positas Blvd. ..."처럼 본문 끝에 주소가 그대로 붙어버린다.
-      const footerAt = t.search(/📍|온라인\s*바로가기/);
-      if (footerAt >= 0) {
-        const before = t.slice(0, footerAt).trim();
-        if (before && cur) {
-          const lang = HAS_HANGUL.test(before) ? 'ko' : 'en';
-          if (cur.kind === 'hymn') hymns.get(cur.key)[lang === 'ko' ? 'lyricsKo' : 'lyricsEn'].push(before);
-          else scriptures.get(cur.key)[lang === 'ko' ? 'textKo' : 'textEn'].push(before);
-        }
-        cur = null;
-        pendingVerseNum = null;
-        continue;
-      }
-
-      if (!cur) continue;
-      const lang = HAS_HANGUL.test(t) ? 'ko' : 'en';
-      if (cur.kind === 'hymn') {
-        hymns.get(cur.key)[lang === 'ko' ? 'lyricsKo' : 'lyricsEn'].push(t);
-        continue;
-      }
-      if (cur.kind === 'scripture' && lang === 'ko') {
-        const vm = t.match(VERSE_NUM);
-        if (vm) pendingVerseNum = vm[1];
-        scriptures.get(cur.key).textKo.push(t);
-        continue;
-      }
-      // 영어 문단 — 절 번호를 기다리고 있었으면(=이 문단의 첫 줄) 붙이고 비운다
-      const enLine = pendingVerseNum ? `${pendingVerseNum}. ${t}` : t;
-      pendingVerseNum = null;
-      scriptures.get(cur.key).textEn.push(enLine);
-    }
-  }
-
-  // Firestore(Admin SDK)는 undefined 값을 못 받으므로 없는 필드는 null로 채운다
-  return {
-    hymns: [...hymns.values()]
-      .map((h) => ({
-        number: h.number,
-        titleKo: h.titleKo || null,
-        titleEn: h.titleEn || null,
-        lyricsKo: h.lyricsKo.join('\n') || null,
-        lyricsEn: h.lyricsEn.join('\n') || null,
-      }))
-      .filter((h) => h.lyricsKo || h.lyricsEn),
-    scriptures: [...scriptures.values()]
-      .map((r) => ({
-        reference: r.reference,
-        textKo: r.textKo.join(' ').trim() || null,
-        textEn: r.textEn.join(' ').trim() || null,
-      }))
-      .filter((r) => r.textKo || r.textEn),
-  };
-}
-
-/** 인쇄본에 그 구절의 한글이 아예 없어(예: 영어만 실린 면) textKo가 빈
- * 성경 본문에, 이미 갖고 있는 개역개정 데이터로 한글을 채워 넣는다.
- * 찬송가 가사와 달리 성경은 번역이 고정돼 있어(참조만 맞으면 항상 같은
- * 본문) 이렇게 채워도 안전하다 — 반대로 textEn이 없을 때는 갖고 있는
- * 영어 성경 데이터가 없어 채우지 못한다. */
-async function fillMissingKoreanScripture(scriptures) {
-  if (!scriptures.some((s) => !s.textKo)) return scriptures;
-  const bible = await loadBible();
-  return scriptures.map((s) => {
-    if (s.textKo) return s;
-    const m = s.reference.match(/^(.+?)\s+(\d+)[:.](\d+)(?:[-–](\d+))?$/);
-    if (!m) return s;
-    const bookName = findBookIn(bible, m[1].trim());
-    const chapters = bookName ? bible[bookName] : null;
-    if (!chapters) return s;
-    const ch = Number(m[2]);
-    const v1 = Number(m[3]);
-    const v2 = m[4] ? Number(m[4]) : v1;
-    const verses = chapters[ch - 1];
-    if (!verses) return s;
-    const picked = [];
-    for (let v = v1; v <= v2; v++) {
-      if (verses[v - 1]) picked.push(`${v}. ${verses[v - 1]}`);
-    }
-    if (!picked.length) return s;
-    console.log(`  · ${s.reference}: 인쇄본에 없던 한글(개역개정) 채움`);
-    return { ...s, textKo: picked.join(' ') };
-  });
-}
-
-/** 2면 — 교회 소식(번호 매긴 공지) + 그 아래 "교우 동정"(번호 없이 [태그] 본문
- * 형식) — 둘은 원본에서도 제목이 다른 별개 카테고리라 따로 돌려준다. 교우
- * 동정은 있는 주도 없는 주도 있다. */
-function extractNotices(lines) {
-  const notices = [];
-  const familyNews = [];
-  let cur = null;
-  let list = notices; // "교우 동정" 제목을 만나면 familyNews로 바뀐다
-  // 소식 칸을 하나도 못 읽는 주가 있어(2026-12-20) 원본 줄을 그대로 보기
-  // 위한 것 — 워크플로 입력 debug_notices 로 켠다
-  if (process.env.DEBUG_NOTICES) {
-    console.log('[소식] 읽어들인 줄:');
-    lines.forEach((l, i) => console.log(`  ${String(i).padStart(3)} | [${l}]`));
-  }
-  for (const raw of lines) {
-    const t = raw.trim();
-    if (!t) continue;
-    if (/^교우\s*동정$/.test(t)) {
-      list = familyNews;
-      cur = null;
-      continue;
-    }
-    // "N. [제목] 본문…" — 본문이 같은 줄에 있을 수도, 다음 줄로 넘어갈 수도 있다
-    const numbered = t.match(/^(\d{1,2})\s*[.．]\s*\[([^\]]+)\]\s*(.*)$/);
-    if (numbered) {
-      cur = { title: numbered[2].trim(), body: numbered[3].trim() };
-      list.push(cur);
-      continue;
-    }
-    // "○ 공동의회    오늘 2부 예배 후, 본당" — 2026-12-20 주보부터 소식을
-    // [분류] 아래 ○ 항목으로 적어 온다. ○ 하나가 소식 하나다. 제목과 내용은
-    // 넓은 빈칸으로 갈라져 있다.
-    const bullet = t.match(/^[○●◦·•]\s*(.+)$/);
-    if (bullet) {
-      const rest = bullet[1].trim();
-      const gap = rest.match(/^(.+?)\s{2,}(.+)$/);
-      cur = gap
-        ? { title: gap[1].trim(), body: gap[2].trim() }
-        : { title: rest, body: '' };
-      list.push(cur);
-      continue;
-    }
-    // 번호 없이 "[태그] 본문…"으로만 적힌 주보도 있다(교우 동정은 늘 그랬다).
-    const tagged = t.match(/^\[([^\]]+)\]\s*(.*)$/);
-    if (tagged) {
-      const body = tagged[2].trim();
-      // 내용이 같은 줄에 있으면 그게 소식 하나다("[환영] 예배 가운데 …").
-      if (body) {
-        cur = { title: tagged[1].trim(), body };
-        list.push(cur);
-        continue;
-      }
-      // 내용 없이 대괄호만 있는 줄은 아래 ○ 항목들을 묶는 분류 머리글이다
-      // ("[예배]", "[주요 일정]"). 그 자체는 소식이 아니다.
-      cur = null;
-      continue;
-    }
-    // 다음 줄로 넘어간 내용 — 줄머리 "-"는 주보에서 줄 바꿈 표시로 쓴다
-    if (cur) cur.body = `${cur.body} ${t.replace(/^[-–]\s*/, '· ')}`.trim();
-  }
-  const clean = (list2) =>
-    list2
-      .map((n) => ({ title: n.title, body: n.body.replace(/¶/g, ' ').replace(/\s+/g, ' ').trim() }))
-      .filter((n) => n.title && n.body)
-      .slice(0, 20);
-  return { notices: clean(notices), familyNews: clean(familyNews) };
-}
-
-/** 3면 위 — 지난주일 헌금 표 */
-function extractOffering(lines) {
-  const start = lines.findIndex((l) => /지난주일\s*헌금/.test(l));
-  if (start < 0) return null;
-  // 헌금 표가 어긋날 때 원본 줄을 그대로 보기 위한 것(워크플로 입력
-  // debug_offering으로 켠다) — 칸은 ¶ 로 나뉜 그대로 보여준다
-  if (process.env.DEBUG_OFFERING) {
-    console.log('[헌금] 읽어들인 줄:');
-    for (let i = start; i < lines.length; i++) {
-      const t = lines[i].trim();
-      if (/예배위원\s*안내/.test(t)) {
-        console.log(`   ${String(i).padStart(3)} | ${t}   ← 여기서 끝`);
-        break;
-      }
-      console.log(`   ${String(i).padStart(3)} | ${splitPillar(t).map((c) => `[${c}]`).join(' ')}`);
-    }
-  }
-  let columns = null;
-  const rows = [];
-  let total = '';
-  // 그 주에 헌금이 아예 없던 칸은 원본 PDF에 값 자체가 안 찍혀서, 있는 값만으로는
-  // 그게 유초등부·중고등부(앞쪽) 중 어디가 빈 건지 알 수 없다. 실제로는 거의
-  // 항상 한어부·영어부(뒤쪽)에만 값이 있으므로, 칸 수가 모자라면 앞쪽을 '–'로
-  // 채워 뒤쪽 칸에 값이 맞춰지게 한다.
-  const toValues = (cols, wholeAsValues = false) => {
-    const raw = (wholeAsValues ? cols : cols.slice(1)).map((v) => v || '–');
-    const pad = Math.max(0, columns.length - raw.length);
-    return [...Array(pad).fill('–'), ...raw].slice(0, columns.length);
-  };
-  // 칸이 하나뿐인 표(야외예배처럼 1부/2부 구분 없는 단일 예배 주)는 라벨과
-  // 값이 세로로 어긋나면 값 줄에 라벨 칸 자체가 없다 — "1,050.00"처럼
-  // 숫자 하나만 있는 줄이 cols[0]에 그대로 들어와 라벨로 오인되고(진짜
-  // 라벨인 "주일헌금"은 값을 못 받아 '–'로 남는다). 그런 줄은 라벨이
-  // 아니라 값으로 보고, 통째로(cols.slice(1)이 아니라 cols 그대로) 앞
-  // 항목에 이어붙인다.
-  const NUMERIC_ONLY = /^[\d,]+(\.\d+)?$/;
-  for (let i = start + 1; i < lines.length; i++) {
-    const t = lines[i].trim();
-    if (!t) continue;
-    if (/예배위원\s*안내/.test(t)) break;
-    const cols = splitPillar(t);
-    const rawLabel = cols[0].replace(/\s+/g, '');
-    const isNumericOnly = NUMERIC_ONLY.test(rawLabel);
-    const label = isNumericOnly ? '' : rawLabel;
-    if (!columns) {
-      if (label === '구분') columns = cols.slice(1).map((c) => c.replace(/\s+/g, ''));
-      continue;
-    }
-    // 부서 칸이 늘어(4개 이상) 칸 이름이 "구분" 줄 하나에 다 못 들어가면
-    // 다음 줄로 이어져 나온다("유초등부 ¶ 한어부"처럼) — 아직 값 줄이
-    // 하나도 없고 이 줄 전체가 숫자·'–' 없이 이름뿐이면, 표 칸 이름이
-    // 이어지는 걸로 보고 합친다(안 그러면 이 줄이 값 줄로 오인돼 뒤 값
-    // 줄들의 칸 수가 실제보다 적게 잡혀 뒤쪽 값이 통째로 잘려나간다).
-    //
-    // 단, 이어지는 칸 이름은 이름이 둘 이상 나온다("유초등부 ¶ 한어부").
-    // 칸이 하나뿐인 줄은 칸 이름이 아니라, 값과 세로로 어긋나 저 혼자
-    // 찍힌 줄 라벨이다 — 실제 주보가 이렇다:
-    //     [주일 헌금]                          ← 라벨만
-    //     [31.00] [10.00] [1,580.00] [260.00]  ← 값만
-    // 이걸 칸 이름으로 삼키면 그 줄이 표에서 통째로 사라지고(값 줄도
-    // 붙을 데가 없어 버려진다), 칸 이름에는 "주일헌금"이 끼어든다.
-    // 2026-11-15 주보에서 주일헌금·십일조 두 줄이 그렇게 날아갔다.
-    if (
-      !rows.length &&
-      cols.length > 1 &&
-      cols.every((c) => {
-        const v = c.trim();
-        return v && !NUMERIC_ONLY.test(v.replace(/\s+/g, '')) && v !== '–';
-      })
-    ) {
-      columns.push(...cols.map((c) => c.replace(/\s+/g, '')));
-      continue;
-    }
-    if (!label) {
-      // 라벨과 값이 세로로 살짝 어긋나 두 줄로 쪼개진 경우(예: "선교 헌금" 다음
-      // 줄에 "800.00"만 단독으로 찍힘) — 버리지 않고 바로 앞 항목에 이어붙인다.
-      if (rows.length) {
-        const cont = toValues(cols, isNumericOnly);
-        const prev = rows[rows.length - 1].values;
-        for (let k = 0; k < prev.length; k++) {
-          if (prev[k] === '–' && cont[k] !== '–') prev[k] = cont[k];
-        }
-      }
-      continue;
-    }
-    if (label === '합계') {
-      // 합계 줄은 "지난주일 헌금" 표의 마지막 줄 — 다음 줄에 숫자만 있으면
-      // 그게 합계 값이고(줄바꿈으로 따로 찍힘), 표는 여기서 끝난다.
-      total = (cols[1] || lines[i + 1] || '').trim();
-      break;
-    }
-    rows.push({ label, values: toValues(cols) });
-  }
-  if (!columns || !rows.length) return null;
-  return { columns, rows, total };
-}
 
 /**
  * 주보에 잘못 인쇄된 헌금 숫자를 바로잡는다.
@@ -2722,257 +1489,23 @@ const OFFERING_FIXES = {
   '2026-11-15': [{ row: '감사헌금', column: '한어부', value: '1,195.00' }],
 };
 
-/** 위 목록대로 고치고, 무엇을 고쳤는지 남긴다 */
-function applyOfferingFixes(off, forDate) {
-  const fixes = OFFERING_FIXES[forDate];
-  if (!off || !fixes) return off;
-  for (const f of fixes) {
-    const row = off.rows.find((r) => r.label.replace(/\s+/g, '') === f.row.replace(/\s+/g, ''));
-    const col = off.columns.findIndex(
-      (c) => c.replace(/\s+/g, '') === f.column.replace(/\s+/g, ''),
-    );
-    if (!row || col < 0) {
-      console.log(`  ! 헌금 바로잡기 건너뜀(${f.row}/${f.column} 칸을 못 찾음)`);
-      continue;
-    }
-    if (row.values[col] === f.value) continue;
-    console.log(`  · 헌금 바로잡음 ${f.row} ${f.column}: ${row.values[col]} → ${f.value} (교회 확인)`);
-    row.values[col] = f.value;
-  }
-  return off;
-}
 
-/**
- * 헌금 표 검산 — 각 칸을 더한 값이 주보에 인쇄된 합계와 맞는지 본다.
- *
- * 헌금 표는 PDF에서 글자 위치만 보고 다시 짜 맞추는 것이라, 교회가
- * 서식을 조금만 바꿔도(라벨이 한 줄 내려가거나, 칸이 하나 비거나, 부서가
- * 늘거나) 숫자가 통째로 빠지거나 다른 칸으로 밀린다. 그동안 그걸 사람이
- * 눈으로 보고 알려 줘야 했다.
- *
- * 다행히 주보에는 합계가 함께 인쇄돼 있다. 더해 보면 제대로 옮겼는지
- * 스스로 확인할 수 있다 — 안 맞으면 뭔가 잘못 옮긴 것이다(또는 주보
- * 숫자 자체가 안 맞는 것이고, 그것도 알아야 할 일이다).
- *
- * 반환: 맞으면 null, 아니면 사람이 읽을 설명.
- */
-function checkOffering(off) {
-  if (!off || !off.total) return null;
-  const num = (v) => {
-    const t = String(v ?? '').replace(/[,\s]/g, '');
-    return /^\d+(\.\d+)?$/.test(t) ? Number(t) : null;
-  };
-  const printed = num(off.total);
-  if (printed === null) return null;
-  let sum = 0;
-  for (const r of off.rows) for (const v of r.values) sum += num(v) ?? 0;
-  const gap = Math.round((sum - printed) * 100) / 100;
-  if (Math.abs(gap) < 0.005) return null;
-  const money = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2 });
-  return {
-    sum: money(sum),
-    printed: money(printed),
-    message:
-      `지난주일 헌금 표: 칸을 더하면 ${money(sum)}인데 주보에 인쇄된 합계는 ` +
-      `${money(printed)}입니다(${gap > 0 ? '+' : ''}${money(gap)} 차이). ` +
-      `옮기는 과정에서 빠진 숫자가 있거나, 주보 숫자가 서로 안 맞습니다.`,
-  };
-}
 
-/** 예배위원 표 한 구간(주일/금요) 안에서, 담당별 칸 값을 채운다""" — 라벨 줄이
- * 없는 값 줄(칸이 두 줄에 걸친 경우)은 직전까지 확정된 담당에 붙인다.
- *
- * 값 줄이 실제 칸 수와 똑같이 나오면("헌금" 담당의 "안현숙[1부]"가 매주
- * 반복돼 4칸 모두 채우는 경우처럼) 칸마다 하나씩 그대로 대응시켜 쌓는다.
- * 반면 칸 수보다 적게 나오면(대개 이름 하나) 그 담당이 "아직 안 채운 칸"을
- * 앞에서부터 순서대로 채우는 값으로 본다 — 이름이 길어 원래 칸(특히 맨
- * 오른쪽 칸)에 안 들어가고 다음 줄로 밀려난 경우다. 예전엔 이런 짧은 값
- * 줄을 무조건 0번 칸으로 착각해서, "금요기도" 표에서 맨 오른쪽 칸(10/2)
- * 담당자 이름이 밀려 나오면 엉뚱하게 맨 왼쪽 칸(9/11) 이름과 줄바꿈으로
- * 겹쳐 붙어버렸다(실제 사례로 확인) — 이제는 그 담당의 앞 칸들이 이미
- * 몇 개나 채워졌는지 세어서, 그다음 빈 칸에 넣는다. */
-function collectDutyRows(lines, startIdx, endIdx, dutyOrder, columnCount) {
-  const marks = [];
-  for (let i = startIdx; i < endIdx; i++) {
-    const cols = splitPillar(lines[i].trim());
-    const name = cols[0].replace(/\s+/g, '');
-    const pos = dutyOrder.indexOf(name);
-    if (pos === marks.length) marks.push({ idx: i, ownVals: cols.slice(1) });
-  }
-  const perDuty = dutyOrder.map(() => Array.from({ length: columnCount }, () => []));
-  if (!marks.length) return perDuty.map((cols) => cols.map(() => ''));
-  const nextSlot = dutyOrder.map(() => 0);
-  const fill = (d, vals) => {
-    if (vals.length === columnCount) {
-      vals.forEach((v, c) => {
-        if (v) perDuty[d][c].push(v);
-      });
-      return;
-    }
-    for (const v of vals) {
-      if (nextSlot[d] >= columnCount) break;
-      if (v) perDuty[d][nextSlot[d]].push(v);
-      nextSlot[d]++;
-    }
-  };
-  for (let d = 0; d < marks.length; d++) {
-    fill(d, marks[d].ownVals);
-    const nextIdx = d + 1 < marks.length ? marks[d + 1].idx : endIdx;
-    const nextOwnEmpty = d + 1 < marks.length ? !marks[d + 1].ownVals.some(Boolean) : false;
-    for (let i = marks[d].idx + 1; i < nextIdx; i++) {
-      const t = lines[i].trim();
-      if (!t) continue;
-      const vals = splitPillar(t);
-      // 다음 담당 라벨 줄에 값이 없으면(라벨이 두 줄짜리 칸 가운데 찍혀 값 줄이
-      // 라벨 위아래로 갈린 경우) 그 사이 줄은 다음 담당 것 — 단, 칸 수보다
-      // 짧은 줄인데 지금 담당에 아직 빈 칸이 남아 있으면 지금 담당의 마지막
-      // 칸이 밀려 내려온 것이다(2026-09-06 주일 기도 "권국환"이 9/27 칸인데
-      // 헌금 담당으로 잘못 붙던 실제 사례).
-      const owner =
-        nextOwnEmpty && (vals.length === columnCount || nextSlot[d] >= columnCount) ? d + 1 : d;
-      fill(Math.min(owner, dutyOrder.length - 1), vals);
-    }
-  }
-  return perDuty.map((cols) => cols.map((vs) => vs.join('\n')));
-}
 
-/** 3면 아래 — 예배위원 안내(주일/금요기도 로테이션 표) */
-function extractDuty(lines) {
-  const secStart = lines.findIndex((l) => /예배위원\s*안내/.test(l));
-  if (secStart < 0) return [];
-  const DUTY_ORDER = ['기도', '헌금', '안내', '친교'];
-  const sectionEnd = (() => {
-    const idx = lines.findIndex((l, i) => i > secStart && /설교\s*메모|나눔\s*질문/.test(l));
-    return idx >= 0 ? idx : lines.length;
-  })();
-  const findHeader = (word, from) =>
-    lines.findIndex((l, i) => {
-      if (i <= from || i >= sectionEnd) return false;
-      const cols = splitPillar(l.trim());
-      return cols[0].replace(/\s+/g, '') === word && cols.length > 1 && /\d/.test(cols[1]);
-    });
-  const sundayHdr = findHeader('주일', secStart);
-  const fridayHdr = findHeader('금요', secStart);
-
-  const buildTable = (hdrIdx, endIdx, title) => {
-    if (hdrIdx < 0) return null;
-    const columns = splitPillar(lines[hdrIdx].trim()).slice(1);
-    const values = collectDutyRows(lines, hdrIdx + 1, endIdx, DUTY_ORDER, columns.length);
-    const rows = DUTY_ORDER.map((name, d) => ({
-      label: name,
-      values: values[d],
-    })).filter((r) => r.values.some(Boolean));
-    return rows.length ? { title, columns, rows } : null;
-  };
-
-  const tables = [];
-  const sundayEnd = fridayHdr >= 0 ? fridayHdr : sectionEnd;
-  const sunday = buildTable(sundayHdr, sundayEnd, '주일');
-  if (sunday) tables.push(sunday);
-  const friday = buildTable(fridayHdr, sectionEnd, '금요기도');
-  if (friday) tables.push(friday);
-  return tables;
-}
 
 /** 4면 — 섬기는 사람들 */
 // 새벽예배·금요성령집회 표와 같은 줄에 섞여 들어오는 잡음(아래 extractStaff
 // 주석 참고) — 담당 이름으로 이어붙이면 안 되는 줄들.
 const STAFF_NOISE = /^(새벽예배|금요성령집회)$/;
 
-/** 같은 면의 새벽예배 표에서 흘러들어온 줄인가 — 이름으로 이어붙이면 안 된다 */
-function looksLikeDawnTableCell(t) {
-  return (
-    STAFF_NOISE.test(t) ||
-    /^[월화수목금토일]\s*\(\s*\d{1,2}\s*일\s*\)/.test(t) ||
-    /^[가-힣]+\s*\d{1,3}\s*장/.test(t) ||
-    /생명의\s*삶|강해/.test(t)
-  );
-}
 
-function extractStaff(lines) {
-  const start = lines.findIndex((l) => /섬기는\s*사람들/.test(l));
-  if (start < 0) return [];
-  const ROLES = ['담임목사', '원로목사', '협동목사', '부목사', '교역자', '시무장로', '시무안수집사', '안수집사'];
-  const staff = [];
-  let cur = null;
-  for (let i = start + 1; i < lines.length; i++) {
-    const t = lines[i].trim();
-    if (!t) continue;
-    if (/온라인\s*바로가기|📍/.test(t)) break;
-    const cols = splitPillar(t);
-    // 이 표가 "새벽예배" 표와 같은 면에 나란히 배치돼(pdftohtml이 반쪽
-    // 페이지를 통째로 한 칸으로 봄) 줄이 섞여 나올 수 있다 — 첫 칸만 이
-    // 표 내용으로 보고, ¶ 뒤에 붙은 나머지 칸은 다른 표 내용일 수 있어
-    // 무시한다.
-    // 이어지는 이름 줄은 이름 칸에 맞춰 들여 찍혀서 첫 칸이 비어 나온다
-    // (시무안수집사의 영문 이름 "Mike Kim, Stephanie Lee, Toni Cheng"이 그래서
-    // 통째로 빠졌다). 첫 칸이 비었으면 그다음 칸을 본다.
-    const first = (cols[0] ?? '').trim() || (cols.find((c) => c.trim()) ?? '').trim();
-    if (!first) continue;
-    const stripped = first.replace(/\s+/g, '');
-    // 예전: "역할"과 "이름"이 서로 다른 칸(¶)에 떨어져 있었다.
-    // 2026-09-06부터: 한 칸에 "역할 :이름"으로 붙어 나온다.
-    let role = ROLES.find((r) => stripped === r);
-    let names;
-    if (role) {
-      names = cols.slice(1).join(' ');
-    } else {
-      role = ROLES.find((r) => stripped.startsWith(r) && stripped[r.length] === ':');
-      if (role) names = stripped.slice(role.length + 1);
-    }
-    if (role) {
-      cur = { role, names: names ?? '' };
-      staff.push(cur);
-    } else if (cur && !looksLikeDawnTableCell(first)) {
-      cur.names = `${cur.names} ${first}`.trim();
-    }
-  }
-  const out = staff.map((s) => ({ role: s.role, names: s.names.replace(/\s*,\s*/g, ', ').trim() }));
-  for (const s of out) console.log(`   · ${s.role}: ${s.names}`);
-  return out;
-}
 
-/** 텍스트로 찾은 면들 중 특정 표식이 있는 면을 고른다 */
-function findFaceByMarker(faces, test) {
-  return faces.find((f) => f.some((l) => test.test(l))) ?? [];
-}
-function findOrderFace(faces) {
-  let best = null;
-  let bestCount = 0;
-  for (const f of faces) {
-    const count = ORDER_LABELS.filter((l) => f.some((line) => line.trim().startsWith(l))).length;
-    if (count > bestCount) {
-      bestCount = count;
-      best = f;
-    }
-  }
-  return bestCount >= 3 ? best : [];
-}
 
-let noteLines = [];
-let shareQuestions = [];
-let orderOfWorship = [];
-let sermonInfo = null;
-let serviceHeading = null;
-let notices = [];
-let familyNews = [];
-let offering = null;
-// 헌금 표 검산 결과 — 어긋나면 사역자 화면에 띄우고 알림도 보낸다
-let offeringWarning = null;
-let offeringCheck = null;
-let duty = [];
-let staff = [];
-let dawnReadings = [];
-// 그 주 새벽예배를 쉴 때 표 아래 한 줄로 보여 줄 안내("안식주간(…)")
-let dawnNote = '';
 // 안식 주간 — 새벽예배와 금요성령집회를 그 주 통째로 쉰다.
 // 앱이 "금요성령집회 금(25일)"을 본문만 빈 채로 보여 주면 집회는 있는 것처럼
 // 읽히므로, 쉬는 주인지를 따로 남겨 둔다.
 // 새벽예배 게시판 글 제목이 "… 는 안식주간입니다"라고 말해 준다
 let restWeekFlag = morningRestWeek;
-let fridayReading = null;
-let hymns = [];
-let scriptures = [];
 // ── 주보 읽기는 하지 않는다 ────────────────────────────────────
 // 2026-12 결정: 주보는 PDF 원본 그대로만 보여준다.
 //
@@ -2989,38 +1522,6 @@ let scriptures = [];
 // 아래 칸들은 더 이상 채우지 않는다. 앱 주보 화면도 그림만 보여준다.
 console.log('[주보] 주보는 PDF 원본 그대로만 보여줍니다 — 내용을 읽지 않습니다.');
 
-/**
- * 주보의 "교회 소식"을 news 컬렉션(소식 탭 · 공지)에도 반영한다.
- * 홈페이지의 별도 소식 게시판은 관리자가 깜빡 잊고 안 올리면 그대로 방치되지만,
- * 주보는 매주 반드시 새로 만들어지는 문서라 이쪽을 기준으로 삼으면 소식 탭도
- * 늘 최신을 유지한다. 주(週)마다 카드 한 장 — 주보 안의 번호 매긴 소식을
- * 그대로 옮겨 담는다. 문서 id를 주보 날짜로 고정해 재실행해도 덮어쓰기만 한다.
- */
-async function syncNoticesToNews() {
-  if (!notices.length) return;
-  const col = db.collection('news');
-  // 예전에 공지 하나당 문서를 따로 만들던 방식의 잔재가 있으면 정리하고 한 장으로 합친다
-  const old = await col.where('bulletinDate', '==', date).get();
-  const batch = db.batch();
-  for (const d of old.docs) batch.delete(d.ref);
-  const [yr, mo, d0] = date.split('-').map(Number);
-  const body = notices.map((n, i) => `${i + 1}. ${n.title}\n${n.body}`).join('\n\n');
-  batch.set(col.doc(`bulletin-${date}`), {
-    category: 'notice',
-    // 기존(홈페이지 게시판 스크레이핑) 방식이 쓰던 표기와 그대로 맞춘다 —
-    // "교회 소식 · " 접두어가 있어야 소식 탭에서 배너 썸네일도 자동으로 붙는다.
-    title: `교회 소식 · ${yr}년 ${mo}월 ${d0}일`,
-    date,
-    body,
-    imageUrl: null,
-    // 주보 전체가 아니라 이 소식만 보여주는 전용 화면으로 연결한다
-    url: `/notices/${date}`,
-    alert: false,
-    bulletinDate: date,
-  });
-  await batch.commit();
-  console.log(`[소식] 주보 교회소식 ${notices.length}건 → news 컬렉션 카드 1건으로 반영`);
-}
 
 const existing = await db.doc(`bulletins/${date}`).get();
 if (existing.exists && existing.get('pdfHash') === pdfHash) {
