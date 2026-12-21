@@ -43,8 +43,9 @@ const SCHEDULED: ScheduledMotto[] = [
     version: '2027',
     badge: '2027 교회 표어',
     title: '뿌리 깊은 교회',
-    subtitle: 'Deeply Rooted',
-    verse: '그 안에 뿌리를 박으며 세움을 받아\n믿음에 굳게 서서 감사함을 넘치게 하라',
+    subtitle: 'A Deeply Rooted Church',
+    verse:
+      '그 안에 뿌리를 박으며 세움을 받아\n교훈을 받은 대로 믿음에 굳게 서서\n감사함을 넘치게 하라',
     reference: '(골로새서 2장 7절)',
   },
 ];
