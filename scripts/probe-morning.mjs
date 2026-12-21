@@ -76,42 +76,28 @@ console.log(
 );
 
 // 목록
+import { listPosts, postText, parseMorningPost } from './lib/morning.mjs';
 const listRes = await jfetch(`${ORIGIN}/wp/morningworship/`);
 const listHtml = await listRes.text();
-console.log(`\n[목록] HTTP ${listRes.status}, ${listHtml.length}B`);
+const posts = listPosts(listHtml);
+console.log(`\n[목록] HTTP ${listRes.status} · 글 ${posts.length}개`);
 
-const posts = [];
-for (const m of listHtml.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
-  const href = unescapeHtml(m[1]);
-  const text = unescapeHtml(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-  if (!/uid=\d+/.test(href) || /mod=(editor|remove)/.test(href)) continue;
-  if (!text) continue;
-  const uid = Number(href.match(/uid=(\d+)/)[1]);
-  if (!posts.some((p) => p.uid === uid)) posts.push({ uid, href, text });
-}
-posts.sort((a, b) => b.uid - a.uid);
-console.log(`[목록] 글 ${posts.length}개 — 최근 8개:`);
-for (const p of posts.slice(0, 8)) console.log(`  uid=${p.uid}  ${p.text}`);
-
-// 최근 글 2개의 본문
-for (const p of posts.slice(0, 2)) {
-  const url = p.href.startsWith('http') ? p.href : new URL(p.href, `${ORIGIN}/wp/morningworship/`).href;
-  console.log(`\n═══ uid=${p.uid} · ${p.text}\n${url}`);
+for (const p of posts) {
+  const url = p.href.startsWith('http')
+    ? p.href
+    : new URL(p.href, `${ORIGIN}/wp/morningworship/`).href;
   const r = await jfetch(url);
   const html = await r.text();
-  console.log(`[글] HTTP ${r.status}, ${html.length}B`);
-  // <head> 안 메타 태그에도 본문이 통째로 들어 있다 — 그건 따로 찍고,
-  // 진짜 본문 영역은 </head> 뒤에서 찾는다.
-  const meta = html.match(/<meta property="og:description" content="([^"]*)"/);
-  console.log(`  [메타] ${meta ? unescapeHtml(meta[1]) : '(없음)'}`);
-
-  const headEnd = html.indexOf('</head>');
-  const body = html.slice(headEnd < 0 ? 0 : headEnd);
-  const anchor = body.search(/\d{1,2}일\s*\(\s*[월화수목금토일]\s*\)/);
-  if (anchor < 0) {
-    console.log('  ! 본문에서 날짜 줄을 못 찾았습니다.');
-  } else {
-    console.log('  ── 본문 날짜 줄 둘레 ──');
-    console.log(body.slice(Math.max(0, anchor - 900), anchor + 900).replace(/\s+/g, ' '));
+  const parsed = parseMorningPost(p.title, postText(html));
+  console.log(`\n═══ ${p.title}`);
+  if (parsed.restWeek) console.log('    (제목이 안식주간이라고 말합니다)');
+  if (!parsed.days.length) console.log('    · 날짜 줄 없음');
+  for (const d of parsed.days) {
+    const what = d.rest
+      ? '쉼'
+      : `${d.book} ${d.chapter}장${d.hymnNo ? ` · 찬 ${d.hymnNo}장 ${d.hymnTitle}` : ''}`;
+    console.log(
+      `    ${d.date ?? '????-??-??'} (${d.dow})${d.dowMismatch ? ' ‼요일어긋남' : ''}  ${what}`,
+    );
   }
 }
