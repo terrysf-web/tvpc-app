@@ -23,6 +23,15 @@ service cloud.firestore {
     //
     // 손님(guest)은 여기 걸리지 않는다. 등록 교인이 아닌 분을 거절하지 않고
     // 받아 두는 자리라, 로그인은 되지만 교인 전용 기능은 열리지 않는다.
+    // 목회자 본인 — 종이로 받은 기도제목을 대신 입력할 때처럼, 교인 계정이
+    // 아니라 목회자 계정으로 글을 남겨야 하는 자리에서 쓴다.
+    function isPastorAccount() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+        && get(/databases/$(database)/documents/admins/$(request.auth.token.email)).data.role == 'pastor';
+    }
+
     function isApprovedMember() {
       return request.auth != null
         && exists(/databases/$(database)/documents/members/$(request.auth.uid))
@@ -219,7 +228,8 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.token.email)).data.role == 'pastor';
       // 보내기는 정교인만 — 목사님께 바로 가는 글이라 교회에 속한 분만
       // 보내시게 한다(손님·대기 중인 분은 보낼 수 없다).
-      allow create: if isApprovedMember()
+      // 목회자도 쓸 수 있다 — 종이 양식으로 내신 분의 기도제목을 대신 입력.
+      allow create: if (isApprovedMember() || isPastorAccount())
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 2000

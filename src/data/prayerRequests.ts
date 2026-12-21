@@ -39,6 +39,11 @@ export interface PrayerRequest {
   kind?: 'normal' | 'yearly';
   /** kind가 'yearly'일 때 그 기도가 가리키는 해 (예: 2027) */
   year?: number | null;
+  /**
+   * 'paper' — 종이 양식으로 내신 것을 목사님이 기도요청함에서 대신 입력한 것.
+   * 보낸 기기가 없으니 '기도 시작' 알림도 가지 않는다. 예전 요청에는 없다(= 'app').
+   */
+  source?: 'app' | 'paper';
 }
 
 /** 이 기기에서 보낸 기도 — 보낸 분에게만 보이는 내 기록 */
@@ -128,8 +133,12 @@ function requireDb() {
 export async function submitPrayerRequest(
   name: string,
   text: string,
-  opts: { kind?: 'normal' | 'yearly'; year?: number } = {},
+  opts: { kind?: 'normal' | 'yearly'; year?: number; source?: 'app' | 'paper' } = {},
 ): Promise<string> {
+  // 종이로 받은 것을 목사님이 대신 입력하는 경우 — 보낸 분이 따로 있으므로
+  // 목사님 기기를 '보낸 기기'로 적어선 안 된다(기도 시작 알림이 목사님
+  // 자신에게 간다). '내가 보낸 기도' 목록에도 남기지 않는다.
+  const byPaper = opts.source === 'paper';
   const db = requireDb();
   await ensureAnonymousAuth();
   // 아이디는 보낸 기기만 알고 있어야 하므로 짐작할 수 없게 만든다
@@ -145,10 +154,12 @@ export async function submitPrayerRequest(
     prayedAt: null,
     kind: opts.kind ?? 'normal',
     year: opts.year ?? null,
+    source: opts.source ?? 'app',
     // 목사님이 기도를 시작하시면 이 기기 한 대에만 알림을 보내기 위한 주소.
     // 알림을 켜지 않았으면 비어 있고, 그래도 앱 안에서는 상태로 확인할 수 있다.
-    deviceToken: savedPushToken(),
+    deviceToken: byPaper ? null : savedPushToken(),
   });
+  if (byPaper) return id;
   writeMine([
     {
       id,
