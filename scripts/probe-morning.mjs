@@ -100,20 +100,15 @@ for (const p of posts.slice(0, 2)) {
   const r = await jfetch(url);
   const html = await r.text();
   console.log(`[글] HTTP ${r.status}, ${html.length}B`);
-  // 본문 영역 후보를 몇 가지로 잘라 본다
-  for (const [name, re] of [
-    ['kboard-document-content', /<div[^>]*class="[^"]*kboard-document-content[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/],
-    ['entry-content', /<div[^>]*class="[^"]*entry-content[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/],
-  ]) {
-    const hit = html.match(re);
-    if (!hit) {
-      console.log(`  (${name} 없음)`);
-      continue;
-    }
-    const txt = unescapeHtml(
-      hit[1].replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, ''),
-    );
-    console.log(`  ── ${name} ──`);
-    for (const l of txt.split('\n').map((s) => s.trim()).filter(Boolean)) console.log(`     ${l}`);
+  // 본문이 어디에 들어 있는지 찾는다 — 날짜 줄 둘레의 날 HTML을 그대로 본다
+  const anchor = html.search(/\d{1,2}일\s*\(\s*[월화수목금토일]\s*\)/);
+  if (anchor < 0) {
+    console.log('  ! 날짜 줄을 못 찾았습니다. 글 안의 div class 목록:');
+    const classes = new Set();
+    for (const m of html.matchAll(/<(div|article|section)[^>]*class="([^"]+)"/g)) classes.add(m[2]);
+    console.log(`     ${[...classes].slice(0, 60).join(' / ')}`);
+  } else {
+    console.log('  ── 날짜 줄 둘레 날 HTML ──');
+    console.log(html.slice(Math.max(0, anchor - 1200), anchor + 1200).replace(/\s+/g, ' '));
   }
 }
