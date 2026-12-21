@@ -96,8 +96,26 @@ const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
  */
 export function parseMorningPost(title, text) {
   const ctx = weekContext(title);
-  const out = { restWeek: titleSaysRest(title), days: [] };
+  const out = { restWeek: titleSaysRest(title), days: [], restDates: [] };
   if (!ctx) return out;
+
+  // 안식주간 글은 본문에 날짜 줄이 없고 제목만 말한다
+  // ("2026년 12월 셋째주(22~26일)는 안식주간입니다.") — 제목 괄호에서
+  // 그 주 날짜를 뽑아 둔다. 그래야 주보 없이도 쉬는 주를 알 수 있다.
+  if (out.restWeek) {
+    const r = String(title).match(/\((?:\d{4}년\s*)?(?:\d{1,2}월\s*)?(\d{1,2})\s*[~∼\-–]\s*(?:\d{1,2}월\s*)?(\d{1,2})\s*일/);
+    if (r) {
+      const a = Number(r[1]);
+      const b = Number(r[2]);
+      let { year, month } = ctx;
+      for (let d = a; d <= b && d - a < 14; d++) {
+        const dt = new Date(Date.UTC(year, month - 1, d));
+        if (dt.getUTCMonth() === month - 1 && dt.getUTCDate() === d) {
+          out.restDates.push(ymd(year, month, d));
+        }
+      }
+    }
+  }
 
   const RE = /(?:(\d{4})년\s*)?(?:(\d{1,2})월\s*)?(\d{1,2})일\s*\(\s*([월화수목금토일])\s*\)/g;
   const hits = [...String(text).matchAll(RE)];

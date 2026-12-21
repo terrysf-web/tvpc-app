@@ -151,6 +151,48 @@ if (!loggedIn) {
 }
 console.log('  ✓ 로그인 성공');
 
+// ── 1-2. 새벽예배 게시판 읽기 ───────────────────────────────────
+// 새벽예배 본문은 그동안 주보 PDF 안의 표에서 꺼냈다. 그 표는 글자의
+// 좌표를 되짚어 칸을 맞히는 것이라, 주보 서식이 조금만 바뀌어도 통째로
+// 빗나갔다(2026-11-29, 12-20). 그런데 교회가 같은 내용을 새벽예배
+// 게시판에 글로 올린다 — 하루 한 줄, 찬송가까지.
+//
+//   29일(화) - 에스겔 9장 / 280장 천부여 의지 없어서
+//
+// 글은 글자라서 좌표도 칸도 없다. 읽히면 이쪽을 먼저 쓴다. 주보가
+// 그림으로 바뀌어도 여기만 살아 있으면 말씀 카드는 그대로 돈다.
+const morningByDate = new Map();
+const morningRestDates = new Set();
+let morningRestWeek = false;
+try {
+  const { listPosts, postText, parseMorningPost } = await import('./lib/morning.mjs');
+  const r = await jfetch(`${ORIGIN}/wp/morningworship/`);
+  const posts = listPosts(await r.text()).slice(0, 6);
+  let odd = 0;
+  for (const p of posts) {
+    const url = p.href.startsWith('http')
+      ? p.href
+      : new URL(p.href, `${ORIGIN}/wp/morningworship/`).href;
+    const parsed = parseMorningPost(p.title, postText(await (await jfetch(url)).text()));
+    for (const d of parsed.restDates) morningRestDates.add(d);
+    for (const d of parsed.days) {
+      // 글에 적힌 요일과 달력이 어긋나는 날은 쓰지 않는다 — 날짜를 잘못
+      // 짚었다는 뜻이라, 엉뚱한 날에 말씀이 들어가느니 비워 두는 게 낫다
+      if (!d.date || d.dowMismatch) {
+        odd++;
+        continue;
+      }
+      if (!morningByDate.has(d.date)) morningByDate.set(d.date, d);
+    }
+  }
+  console.log(
+    `[새벽] 게시판 글 ${posts.length}편 · 본문 ${morningByDate.size}일 · 안식 ${morningRestDates.size}일` +
+      (odd ? ` · 요일 어긋나 건너뜀 ${odd}일` : ''),
+  );
+} catch (e) {
+  console.log(`[새벽] 게시판을 읽지 못했습니다 — 주보 표로 갑니다 (${e.message})`);
+}
+
 // ── 2. 주보 목록에서 최신 글/PDF 링크 찾기 ─────────────────────
 const listRes = await jfetch(`${ORIGIN}/wp/jubo/`);
 const listHtml = await listRes.text();
@@ -1007,6 +1049,107 @@ async function syncDawnVerses() {
   const bible = JSON.parse(gunzipSync(readFileSync(join(scriptDir, 'data', 'gae.json.gz'))).toString());
   // 표기 차이(요한1서↔요한일서)와 한 글자 오타(예례미야→예레미야) 모두 허용
   const findBook = (name) => findBookIn(bible, name);
+
+  // ── 새벽예배 게시판이 이번 주를 담고 있으면 그쪽을 쓴다 ───────────
+  // 주보 표를 좌표로 되짚는 것보다 훨씬 덜 깨진다. 게시판에 그 주 글이
+  // 아직 안 올라왔으면 지금까지 하던 대로 주보 표로 간다.
+  {
+    const isoOf = (d) => (d ? d.toISOString().slice(0, 10) : null);
+    const want = ['화', '수', '목', '금', '토']
+      .map((dow) => isoOf(bulletinWeekDate(dow, null)))
+      .filter(Boolean);
+    const got = want.filter((d) => morningByDate.has(d));
+    const rested = want.filter((d) => morningRestDates.has(d));
+    if (want.length && (got.length >= 3 || rested.length >= 3)) {
+      console.log(
+        `[새벽] 게시판으로 등록합니다 (${want[0]} ~ ${want[want.length - 1]}) — ` +
+          `본문 ${got.length}일 · 안식 ${rested.length}일`,
+      );
+      if (rested.length >= 3) morningRestWeek = true;
+      await registerFromMorningBoard(want);
+      return;
+    }
+    console.log(
+      `[새벽] 게시판에 이번 주(${want[0] ?? '?'} ~ ${want[want.length - 1] ?? '?'})가 ` +
+        '아직 없습니다 — 주보 표로 갑니다',
+    );
+  }
+
+  /**
+   * 새벽예배 게시판 글로 그 주 말씀을 등록한다.
+   * 본문이 없는 날(안식주간·새벽기도 없음)은 생명의 삶 본문으로 채운다.
+   */
+  async function registerFromMorningBoard(dates) {
+    const KD = ['일', '월', '화', '수', '목', '금', '토'];
+    dawnFromVerses = [];
+    dawnFridayFromVerses = null;
+    const empty = [];
+    let wrote = 0;
+    for (const vDate of dates) {
+      const dt = new Date(`${vDate}T00:00:00Z`);
+      const dayLabel = `${KD[dt.getUTCDay()]}(${dt.getUTCDate()}일)`;
+      const d = morningByDate.get(vDate);
+      if (!d || d.rest || !d.book) {
+        empty.push(vDate);
+        continue;
+      }
+      const bookName = findBook(d.book);
+      if (!bookName) {
+        console.log(`  – ${vDate} "${d.book} ${d.chapter}장": 책 이름 인식 불가`);
+        verseFailures.push(`${vDate} "${d.book} ${d.chapter}장"(책 이름 인식 불가)`);
+        empty.push(vDate);
+        continue;
+      }
+      const chapters = bible[bookName];
+      if (d.chapter < 1 || d.chapter > chapters.length) {
+        console.log(`  – ${vDate} ${bookName} ${d.chapter}장: 장 범위 밖`);
+        verseFailures.push(`${vDate} "${bookName} ${d.chapter}장"(장 범위 밖)`);
+        empty.push(vDate);
+        continue;
+      }
+      const ref = `${bookName} ${d.chapter}장`;
+      const verses = chapters[d.chapter - 1];
+      const hero = verses[0].length > 90 ? `${verses[0].slice(0, 90)}…` : verses[0];
+      const q1 = verses[0].length > 60 ? `${verses[0].slice(0, 60).replace(/\s+\S*$/, '')}…` : verses[0];
+      const hymn = d.hymnNo ? `찬송 ${d.hymnNo}장 ${d.hymnTitle}`.trim() : '';
+      await applyBulletinVerse(
+        db.doc(`verses/${vDate}`),
+        {
+          date: vDate,
+          reference: ref,
+          heroText: hero,
+          passageTitle: `${ref} (새벽예배 본문)`,
+          passage: verses.map((t, i) => ({ verse: i + 1, text: t })),
+          ...(d.hymnNo ? { hymnNo: d.hymnNo, hymnTitle: d.hymnTitle } : {}),
+        },
+        {
+          meditation:
+            `오늘 새벽예배 본문은 ${ref}, 전체 ${verses.length}절입니다.\n\n` +
+            `본문은 이렇게 시작합니다.\n"${q1}" (1절)\n\n` +
+            (hymn ? `오늘 찬송은 ${hymn}입니다.\n\n` : '') +
+            '처음부터 끝까지 천천히 읽어 내려가며, 오늘 나에게 주시는 한 구절을 찾아보세요. ' +
+            '마음에 머무는 구절이 있다면 그 앞에 잠시 멈추어 보세요. ' +
+            '그 한 구절이 오늘 하나님께서 나에게 건네시는 말씀입니다.',
+          application: [
+            '본문에서 가장 마음에 닿은 구절을 골라 소리 내어 한 번 더 읽어 보세요.',
+            '그 구절이 지금 나의 형편에 주는 의미를 생각하며, 오늘 실천할 한 가지를 정해 보세요.',
+            '받은 은혜를 오늘 만나는 한 사람과 나누어 보세요.',
+          ],
+          prayer:
+            `말씀으로 하루를 열게 하시니 감사합니다. 오늘 ${ref} 말씀을 읽으며 마음에 ` +
+            '새긴 구절을 하루 동안 기억하게 하시고, 그 말씀이 저의 생각과 걸음을 인도하게 ' +
+            '하옵소서. 읽는 것에서 그치지 않고 삶의 자리에서 열매 맺게 하옵소서. ' +
+            '예수님의 이름으로 기도합니다. 아멘.',
+        },
+        `  – ${vDate} ${ref}`,
+      );
+      console.log(`  ✓ ${vDate}  ${ref} (${verses.length}절)${hymn ? ` · ${hymn}` : ''}`);
+      dawnFromVerses.push({ day: dayLabel, passage: ref, hymnNo: d.hymnNo || null });
+      wrote++;
+    }
+    console.log(`  → 매일 말씀 ${wrote}건 등록 (새벽예배 게시판)`);
+    if (empty.length) await syncQtVerses(empty, bible, findBook, morningRestWeek);
+  }
 
 
   // 요일 토큰 줄 찾기 — "화(21일) 수(22일) …"(3개 이상, 예전 서식 — 요일들이
@@ -3178,7 +3321,11 @@ try {
       passage: fixPassageBookName(d.passage, bibleForNames),
     }));
     dawnNote = dr.note ?? '';
-    restWeekFlag = hasRestNotice(dawnNote);
+    // 안식 주간은 주보 표 아래 안내로도, 새벽예배 게시판 글 제목으로도
+    // 알 수 있다("… 는 안식주간입니다."). 주보가 그림이 되어도 게시판만
+    // 있으면 쉬는 주를 안다.
+    if (morningRestWeek && !dawnNote) dawnNote = '안식주간';
+    restWeekFlag = hasRestNotice(dawnNote) || morningRestWeek;
     fridayReading = dr.friday
       ? {
           ...dr.friday,
