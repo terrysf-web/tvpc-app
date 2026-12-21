@@ -193,6 +193,38 @@ try {
   console.log(`[새벽] 게시판을 읽지 못했습니다 — 주보 표로 갑니다 (${e.message})`);
 }
 
+// ── 1-3. 주일예배 게시판 읽기 ───────────────────────────────────
+// 주일 성경봉독·설교 제목도 주보 PDF에서 좌표로 더듬어 꺼내 왔다. 교회가
+// 주일예배 게시판에 라벨을 붙여 올린다 — 더듬을 것이 없다.
+//
+//   12-20-2026 주일예배(임마누엘, 하나님의 임재)
+//   성경구절: 마태복음 1:18-23
+//
+// 이 게시판에는 성가대 곡·찬양 가사·장비 매뉴얼도 같이 올라온다.
+// 제목이 "주일예배"이거나 성경구절이 적힌 글만 예배 글로 본다.
+const sundayByDate = new Map();
+try {
+  const { listPosts, postText } = await import('./lib/morning.mjs');
+  const { parseSundayPost } = await import('./lib/sunday.mjs');
+  const r = await jfetch(`${ORIGIN}/wp/sundayworship/`);
+  const posts = listPosts(await r.text()).slice(0, 12);
+  for (const p of posts) {
+    const url = p.href.startsWith('http')
+      ? p.href
+      : new URL(p.href, `${ORIGIN}/wp/sundayworship/`).href;
+    const parsed = parseSundayPost(p.title, postText(await (await jfetch(url)).text()));
+    const isWorship = /주일\s*예배/.test(p.title) || parsed.scripture;
+    if (!parsed.date || !isWorship) continue;
+    if (!sundayByDate.has(parsed.date)) sundayByDate.set(parsed.date, parsed);
+  }
+  console.log(
+    `[주일] 게시판 글 ${posts.length}편 · 예배 글 ${sundayByDate.size}편` +
+      (sundayByDate.size ? ` (${[...sundayByDate.keys()].slice(0, 4).join(', ')})` : ''),
+  );
+} catch (e) {
+  console.log(`[주일] 게시판을 읽지 못했습니다 (${e.message})`);
+}
+
 // ── 2. 주보 목록에서 최신 글/PDF 링크 찾기 ─────────────────────
 const listRes = await jfetch(`${ORIGIN}/wp/jubo/`);
 const listHtml = await listRes.text();
@@ -924,19 +956,15 @@ function cleanPdfText(t) {
  * 목사님이 직접 올린 말씀은 덮어쓰지 않는다.
  */
 async function syncSundayReading() {
-  const lines = pdfText().split('\n');
-  // "성경봉독" 칸 — pdftotext가 글자 사이에 공백을 넣는 경우도 있어 느슨하게 찾는다
-  let hay = null;
-  for (let i = 0; i < lines.length; i++) {
-    if (!/성\s*경\s*봉\s*독/.test(lines[i])) continue;
-    // 같은 줄의 오른쪽(본문 칸) + 다음 줄까지 함께 본다
-    hay = `${lines[i].replace(/.*성\s*경\s*봉\s*독/, ' ')} ${lines[i + 1] ?? ''}`;
-    break;
-  }
-  if (!hay) {
-    console.log('[말씀] 주보에서 성경봉독 칸을 찾지 못했습니다.');
+  // 주일예배 게시판에서 그 주일 글을 찾는다. 예전에는 주보 PDF의
+  // "성경봉독" 칸을 좌표로 더듬어 꺼냈다 — 게시판에는 라벨이 붙어 있다.
+  const post = sundayByDate.get(date);
+  if (!post?.scripture) {
+    console.log(`[말씀] 주일예배 게시판에 ${date} 글이 아직 없습니다 — 주일 말씀을 건너뜁니다.`);
     return;
   }
+  console.log(`[말씀] 주일예배 게시판: 성경구절 "${post.scripture}"`);
+  const hay = post.scripture;
   // 영어 병기 "(Acts)" 제거 후 "책 장:절-절" / "책 장:절-장:절" 인식
   const cleaned = hay.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
   const m = cleaned.match(
@@ -987,16 +1015,8 @@ async function syncSundayReading() {
         ? `${bookName} ${ch1}:${v1}-${v2}`
         : `${bookName} ${ch1}:${v1}`;
 
-  // 설교 제목·설교자도 있으면 함께 안내 (없어도 진행)
-  let sermon = '';
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*설\s*교\s*$|설\s*교\s{2,}/.test(lines[i])) continue;
-    const t = `${lines[i].replace(/.*설\s*교/, ' ')} ${lines[i + 1] ?? ''}`
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (t) sermon = t.slice(0, 60);
-    break;
-  }
+  // 설교 제목 — 게시판 글의 "설교제목:" 줄, 없으면 제목 괄호 안
+  const sermon = (post.sermonTitle ?? '').slice(0, 60);
 
   const docRef = db.doc(`verses/${date}`);
   const first = picked[0].text.replace(/^\[\d+장\]\s*/, '');
