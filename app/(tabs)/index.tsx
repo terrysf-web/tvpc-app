@@ -382,10 +382,14 @@ export default function HomeScreen() {
                   {churchInfo.nameKo}
                 </Text>
                 <Text style={[styles.heroVerse, !sb.dark && styles.heroVerseDark]}>
+                  {/* 줄을 억지로 끊지 않는다 — 글씨를 19.5로 줄이면서 한 줄에
+                      들어가는 말까지 두 줄로 내려가 가운데가 비어 보였다.
+                      넘치는 말만 끊어 둔다(끊을 자리를 글자 수에 맡기면
+                      "예배로 함께 / 나아가요"처럼 엉뚱한 데서 갈린다). */}
                   {isMonday
-                    ? '주일의 은혜가\n한 주간 이어지기를'
+                    ? '주일의 은혜가 한 주간 이어지기를'
                     : serviceOver
-                      ? '은혜로운 예배였기를\n바랍니다'
+                      ? '은혜로운 예배였기를 바랍니다'
                       : (weekHeroVerse ?? '오늘은 주일입니다\n예배로 함께 나아가요')}
                 </Text>
                 <Text style={[styles.sundayTimes, !sb.dark && styles.sundayTimesDark]}>
