@@ -222,7 +222,7 @@ export default function PrayInboxScreen() {
         )}
         <Text style={styles.hint}>
           {tab === 'yearly'
-            ? `교인들이 앱으로 낸 ${yearlyYear}년 기도제목입니다. 종이로 내신 분은 여기에 없습니다. 목회자만 볼 수 있습니다.`
+            ? `${yearlyYear}년 기도제목입니다. 종이로 내신 분은 "종이" 표시가 붙어 있습니다. 목회자만 볼 수 있습니다.`
             : '교인들이 "함께기도해요"로 보낸 기도요청입니다. 목회자만 볼 수 있습니다.'}
         </Text>
       </ScrollView>
