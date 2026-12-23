@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { churchInfo } from '../churchInfo';
-import { useCurrentMotto } from '../data/welcome';
+import { scheduledBadgeNow, useCurrentMotto } from '../data/welcome';
+import { POSTER_EDGE, bannerFor, posterFor } from '../mottoArt';
 import { isAppReady, onAppReady } from '../appBoot';
 import { font } from '../theme';
 
@@ -17,21 +18,6 @@ const RESUME_AFTER_HIDDEN_MS = 1500;
 /** 다시 열 때는 이미 다 준비돼 있으니 이만큼만 짧게 보여준다 */
 const RESUME_SHOW_MS = 2000;
 const FADE_MS = 260;
-
-/**
- * 해마다 바뀌는 표어 배너 — 표어 배지("2027 교회 표어")에서 해를 읽어
- * 그 해 그림을 쓴다. 표어가 바뀌면 그림도 같이 바뀐다.
- * 그 해 그림이 없으면 마지막으로 올라간 그림을 그대로 쓴다(빈 자리보다 낫다).
- */
-const BANNERS: Record<string, string> = {
-  '2026': '/wall-banner-2026.jpg',
-};
-const BANNER_FALLBACK = '/wall-banner-2026.jpg';
-
-function bannerFor(badge: string | undefined): string {
-  const y = String(badge ?? '').match(/20\d\d/)?.[0] ?? '';
-  return BANNERS[y] ?? BANNER_FALLBACK;
-}
 
 /**
  * 브랜드 스플래시 — 로고와 슬로건.
@@ -123,6 +109,30 @@ export function BrandSplash() {
   }, [fade]);
 
   if (gone) return null;
+
+  // 포스터가 있는 해인지는 날짜만으로 알 수 있다 — Firestore 응답을 기다리지 않고
+  // 첫 렌더부터 바로 그 그림이 뜬다(1월 1일 새벽에 열어도 지난해 화면이 안 비친다).
+  const poster = posterFor(motto?.badge ?? scheduledBadgeNow() ?? undefined);
+  if (poster) {
+    return (
+      <Animated.View style={[StyleSheet.absoluteFill, styles.wrap, { opacity: fade }]}>
+        {/* 그림의 위아래 가장자리 색을 화면 끝까지 이어 붙인다 — 어떤 화면 비율에서도
+            여백이 흰 띠로 보이지 않고 그림이 그대로 번져 나간 것처럼 보이게. */}
+        <LinearGradient
+          colors={POSTER_EDGE.colors}
+          locations={POSTER_EDGE.stops}
+          style={StyleSheet.absoluteFill}
+        />
+        {/* 그림은 통째로 담는다(contain) — 잘라내면 표어든 저작권 줄이든 반드시 하나는 잘린다 */}
+        <Image
+          source={{ uri: poster }}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          transition={160}
+        />
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.wrap, { opacity: fade }]}>

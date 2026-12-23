@@ -43,9 +43,8 @@ const SCHEDULED: ScheduledMotto[] = [
     version: '2027',
     badge: '2027 교회 표어',
     title: '뿌리 깊은 교회',
-    subtitle: 'A Deeply Rooted Church',
-    verse:
-      '그 안에 뿌리를 박으며 세움을 받아\n교훈을 받은 대로 믿음에 굳게 서서\n감사함을 넘치게 하라',
+    subtitle: 'Deep-Rooted Church',
+    verse: '그 안에 뿌리를 박으며 세움을 받아\n교훈을 받은 대로 믿음에 굳게 서서',
     reference: '(골로새서 2장 7절)',
   },
 ];
@@ -59,6 +58,14 @@ function yearOf(s: string): number {
 function activeScheduled(today: string = churchDate()): ScheduledMotto | null {
   const due = SCHEDULED.filter((m) => m.startsOn <= today);
   return due.length ? due[due.length - 1] : null;
+}
+
+/**
+ * 오늘 걸려 있어야 할 예약 표어의 배지 — 날짜만 보면 되므로 통신이 필요 없다.
+ * 스플래시가 Firestore 응답을 기다리지 않고 그 해 그림을 고르는 데 쓴다.
+ */
+export function scheduledBadgeNow(): string | null {
+  return activeScheduled()?.badge ?? null;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { Image } from 'expo-image';
@@ -5,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dismissForNow } from '../installPrompt';
 import { useWelcome } from '../data/welcome';
+import { POSTER_EDGE, POSTER_FOOT_BG, posterFor } from '../mottoArt';
 import { colors, font } from '../theme';
 
 /**
@@ -27,6 +29,32 @@ export function WelcomeScreen() {
     dismiss();
     router.push('/help');
   };
+
+  // 표어를 통째로 담은 포스터가 있는 해 — 글씨가 그림 안에 다 들어 있으므로
+  // 앱이 배지·표어·말씀을 따로 그리지 않는다. 그렸다가는 겹쳐 찍힌다.
+  const poster = posterFor(motto.badge);
+  if (poster) {
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.posterWrap]}>
+        <View style={styles.posterArea}>
+          <LinearGradient
+            colors={POSTER_EDGE.colors}
+            locations={POSTER_EDGE.stops}
+            style={StyleSheet.absoluteFill}
+          />
+          <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="contain" />
+        </View>
+        <View style={[styles.bottom, styles.posterBottom, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+          <Pressable style={styles.startBtn} onPress={dismiss}>
+            <Text style={styles.startText}>앱 시작하기</Text>
+          </Pressable>
+          <Pressable style={styles.guideBtn} onPress={openGuide} hitSlop={6}>
+            <Text style={styles.guideText}>앱 사용 안내서 보기</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.wrap]}>
@@ -107,6 +135,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   bottom: { paddingHorizontal: 24, alignItems: 'center' },
+  posterWrap: { zIndex: 50, backgroundColor: POSTER_FOOT_BG },
+  posterArea: { flex: 1, overflow: 'hidden' },
+  posterBottom: { paddingTop: 14, backgroundColor: POSTER_FOOT_BG },
   startBtn: {
     alignSelf: 'stretch',
     backgroundColor: colors.primary,
