@@ -1,0 +1,54 @@
+/**
+ * 설교 재생목록에 없는데 설교로 올라가 있는 것을 찾는다.
+ *
+ * 무엇이 설교인지는 교회가 "설교 말씀" 재생목록으로 정한다. 그런데 동기화가
+ * 채널 최근 영상도 함께 훑으면서, 목록에 넣지도 않은 영상을 제목만 보고
+ * 설교로 올렸다. 2026-12-20 영어예배 영상이 그렇게 들어와 설교 탭 맨 앞을
+ * 차지했다.
+ *
+ * APPLY=1 이 없으면 무엇이 있는지 보여주기만 한다(기본값).
+ * APPLY=1 이면 설교에서 내린다(지우지 않는다 — category만 'etc'로 바꾼다.
+ * 교회가 나중에 재생목록에 넣으면 다음 동기화가 다시 설교로 올린다).
+ */
+import { cert, initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { fetchPlaylist } from './lib/youtube.mjs';
+
+initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+const db = getFirestore();
+const APPLY = process.env.APPLY === '1';
+const SERMON_LIST = process.env.SERMON_LIST || 'PLbDbHDX38DM1Jb724zG1ZaUcLJHpIEmXF';
+
+const { name, videos } = await fetchPlaylist(SERMON_LIST);
+if (!videos.length) {
+  console.log('! 재생목록을 읽지 못했습니다 — 아무것도 하지 않습니다.');
+  process.exit(0);
+}
+const inList = new Set(videos.map((v) => v.id));
+console.log(`설교 재생목록 "${name}": ${inList.size}개\n`);
+
+const rows = (await db.collection('sermons').get()).docs
+  .map((d) => ({ ref: d.ref, id: d.id, ...d.data() }))
+  .filter((s) => (s.category ?? 'sermon') === 'sermon')
+  .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+const yt = rows.filter((s) => s.id.startsWith('yt-'));
+const other = rows.filter((s) => !s.id.startsWith('yt-'));
+const off = yt.filter((s) => !inList.has(s.id.slice(3)));
+
+console.log(`설교로 올라가 있는 것 ${rows.length}편`);
+console.log(`  · 유튜브 영상 ${yt.length}편 — 그중 재생목록에 있는 것 ${yt.length - off.length}편, 없는 것 ${off.length}편`);
+console.log(`  · 유튜브가 아닌 것(홈페이지 등) ${other.length}편\n`);
+
+if (off.length) {
+  console.log(`재생목록에 없는데 설교로 올라가 있는 ${off.length}편${APPLY ? ' (설교에서 내립니다)' : ''}:`);
+  for (const s of off) {
+    console.log(`  ${s.date}  ${s.title}   [${s.service || '-'}]  ${s.id}`);
+    if (APPLY) await s.ref.set({ category: 'etc' }, { merge: true });
+  }
+}
+if (other.length) {
+  console.log(`\n유튜브 영상이 아니라 재생목록으로 가릴 수 없는 ${other.length}편 (그대로 둡니다):`);
+  for (const s of other.slice(0, 20)) console.log(`  ${s.date}  ${s.title}  ${s.id}`);
+  if (other.length > 20) console.log(`  … 그 밖 ${other.length - 20}편`);
+}

@@ -1,0 +1,26 @@
+# 설교 재생목록에 없는데 설교로 올라가 있는 것을 찾는다.
+# APPLY를 켜지 않으면 보여주기만 한다.
+name: Check off-list sermons
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: '설교에서 내릴지 (끄면 보기만)'
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save firebase-admin
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APPLY: ${{ inputs.apply && '1' || '0' }}
+        run: node scripts/check-offlist-sermons.mjs

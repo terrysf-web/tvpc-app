@@ -308,10 +308,19 @@ function parseFeed(xml) {
 let bulletinSongs = new Set();
 /** "설교 말씀" 재생목록에 들어 있는 영상 ID — 아래에서 채운다 */
 let sermonListIds = new Set();
+/** 그 재생목록을 이번에 실제로 읽어냈는가 (못 읽었으면 목록을 근거로 쓰면 안 된다) */
+let sermonListLoaded = false;
 
 function parseVideo(rawTitle, published, videoId = '') {
   // 교회가 설교 목록에 넣어 둔 영상은 제목이 어떻든 설교다
   const inSermonList = Boolean(videoId) && sermonListIds.has(videoId);
+  // 반대도 마찬가지다 — 설교 재생목록에 없으면 설교가 아니다.
+  // 채널에 올라온 영상을 제목만 보고 설교로 넣다가, 교회가 설교 목록에
+  // 넣지도 않은 영어예배 영상이 설교 탭 맨 앞을 차지했다(2026-12-20).
+  // 무엇이 설교인지는 교회가 재생목록으로 정한다.
+  // 재생목록을 못 읽은 날(유튜브 장애)에는 이 규칙을 쓰지 않는다 —
+  // 목록이 비었다고 멀쩡한 설교를 전부 기타로 떨어뜨리면 안 된다.
+  const offList = sermonListLoaded && Boolean(videoId) && !inSermonList;
   let title = rawTitle.trim();
   let category = 'sermon';
   let date = published.slice(0, 10);
@@ -398,6 +407,9 @@ function parseVideo(rawTitle, published, videoId = '') {
 
   // 교회가 고른 설교 목록이 낱말 짐작보다 우선한다
   if (inSermonList) category = 'sermon';
+  // 반대도 마찬가지 — 목록에 없으면 설교가 아니다. 제목만 보고 설교로
+  // 넘어온 것은 여기서 내린다(찬양·팟캐스트로 가려진 것은 그대로 둔다).
+  else if (offList && category === 'sermon') category = 'etc';
 
   return { title, category, date, scripture, speaker };
 }
@@ -879,6 +891,7 @@ async function loadSermonList() {
     return [];
   }
   sermonListIds = new Set(list.map((v) => v.id));
+  sermonListLoaded = true;
   console.log(`설교 재생목록 "${name}": ${list.length}개`);
 
   // 같은 설교가 여러 번 올라간 경우(같은 날·같은 제목) 목록에서 앞선 것 하나만.
