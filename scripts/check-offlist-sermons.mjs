@@ -13,6 +13,7 @@
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { fetchPlaylist } from './lib/youtube.mjs';
+import { dateInTitle, sermonKey } from './lib/sermonTitle.mjs';
 
 initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = getFirestore();
@@ -29,7 +30,20 @@ if (!videos.length) {
   process.exit(0);
 }
 const inList = new Set(videos.map((v) => v.id));
-console.log(`설교 재생목록 "${name}": ${inList.size}개\n`);
+console.log(`설교 재생목록 "${name}": ${inList.size}개`);
+
+// 재생목록 안에 같은 설교가 두 번 들어 있기도 하다(교회가 다시 올린 영상).
+// 앱에는 한 번만 보여야 하므로, 앞선 것 하나만 남기고 나머지는 목록에
+// 없는 것과 같이 본다 — 동기화도 쓸 때 같은 기준으로 건너뛴다.
+const seenInList = new Map();
+const listDupes = new Set();
+for (const v of videos) {
+  const k = sermonKey(v.title, dateInTitle(v.title) ?? '');
+  if (seenInList.has(k)) listDupes.add(v.id);
+  else seenInList.set(k, v.id);
+}
+if (listDupes.size) console.log(`  · 재생목록 안에 같은 설교가 두 번 들어 있는 것 ${listDupes.size}개`);
+console.log('');
 
 const rows = (await db.collection('sermons').get()).docs
   .map((d) => ({ ref: d.ref, id: d.id, ...d.data() }))
@@ -38,7 +52,7 @@ const rows = (await db.collection('sermons').get()).docs
 
 const yt = rows.filter((s) => s.id.startsWith('yt-'));
 const other = rows.filter((s) => !s.id.startsWith('yt-'));
-const off = yt.filter((s) => !inList.has(s.id.slice(3)));
+const off = yt.filter((s) => !inList.has(s.id.slice(3)) || listDupes.has(s.id.slice(3)));
 
 console.log(`설교로 올라가 있는 것 ${rows.length}편`);
 console.log(`  · 유튜브 영상 ${yt.length}편 — 그중 재생목록에 있는 것 ${yt.length - off.length}편, 없는 것 ${off.length}편`);
