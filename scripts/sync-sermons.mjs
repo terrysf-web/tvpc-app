@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { fetchPlaylist } from './lib/youtube.mjs';
-import { classify, dateInTitle, sermonKey } from './lib/sermonTitle.mjs';
+import { MANUAL_SERMONS, classify, dateInTitle, sermonKey } from './lib/sermonTitle.mjs';
 
 const CHANNEL_HANDLE = process.env.CHANNEL_HANDLE || '@tri-valley';
 // 교회가 직접 고른 "교회 영상" 재생목록 — 앱 "교회 미디어 > 영상" 탭이
@@ -313,7 +313,7 @@ let sermonListLoaded = false;
 
 function parseVideo(rawTitle, published, videoId = '') {
   // 교회가 설교 목록에 넣어 둔 영상은 제목이 어떻든 설교다
-  const inSermonList = Boolean(videoId) && sermonListIds.has(videoId);
+  const inSermonList = Boolean(videoId) && (sermonListIds.has(videoId) || MANUAL_SERMONS.has(videoId));
   // 반대도 마찬가지다 — 설교 재생목록에 없으면 설교가 아니다.
   // 채널에 올라온 영상을 제목만 보고 설교로 넣다가, 교회가 설교 목록에
   // 넣지도 않은 영어예배 영상이 설교 탭 맨 앞을 차지했다(2026-12-20).

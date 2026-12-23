@@ -13,7 +13,7 @@
 import { cert, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { fetchPlaylist } from './lib/youtube.mjs';
-import { dateInTitle, sermonKey } from './lib/sermonTitle.mjs';
+import { MANUAL_SERMONS, dateInTitle, sermonKey } from './lib/sermonTitle.mjs';
 
 initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = getFirestore();
@@ -45,14 +45,33 @@ for (const v of videos) {
 if (listDupes.size) console.log(`  · 재생목록 안에 같은 설교가 두 번 들어 있는 것 ${listDupes.size}개`);
 console.log('');
 
-const rows = (await db.collection('sermons').get()).docs
+const all = (await db.collection('sermons').get()).docs
   .map((d) => ({ ref: d.ref, id: d.id, ...d.data() }))
-  .filter((s) => (s.category ?? 'sermon') === 'sermon')
   .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+
+// 사람이 설교로 두기로 한 것인데 설교에서 내려가 있으면 되돌린다
+const back = all.filter((s) => s.id.startsWith('yt-') && MANUAL_SERMONS.has(s.id.slice(3)) && s.category !== 'sermon');
+if (back.length) {
+  console.log(`설교로 두기로 한 ${back.length}편을 되돌립니다${APPLY ? '' : ' (보기만 합니다)'}:`);
+  for (const s of back) {
+    console.log(`  ${s.date}  ${s.title}  ${s.id}`);
+    if (APPLY) {
+      await s.ref.set({ category: 'sermon' }, { merge: true });
+      s.category = 'sermon';
+    }
+  }
+  console.log('');
+}
+
+const rows = all.filter((s) => (s.category ?? 'sermon') === 'sermon');
 
 const yt = rows.filter((s) => s.id.startsWith('yt-'));
 const other = rows.filter((s) => !s.id.startsWith('yt-'));
-const off = yt.filter((s) => !inList.has(s.id.slice(3)) || listDupes.has(s.id.slice(3)));
+const off = yt.filter(
+  (s) =>
+    !MANUAL_SERMONS.has(s.id.slice(3)) &&
+    (!inList.has(s.id.slice(3)) || listDupes.has(s.id.slice(3))),
+);
 
 console.log(`설교로 올라가 있는 것 ${rows.length}편`);
 console.log(`  · 유튜브 영상 ${yt.length}편 — 그중 재생목록에 있는 것 ${yt.length - off.length}편, 없는 것 ${off.length}편`);
