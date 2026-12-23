@@ -17,6 +17,10 @@ import { fetchPlaylist } from './lib/youtube.mjs';
 initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = getFirestore();
 const APPLY = process.env.APPLY === '1';
+// ONLY=yt-xxxx,yt-yyyy — 이것만 손댄다. 재생목록에 없는 것 중에는 교회가
+// 아직 목록에 안 넣었을 뿐인 진짜 주일 설교도 섞여 있어서, 한꺼번에 내리면
+// 멀쩡한 설교가 앱에서 사라진다. 그래서 고를 수 있게 둔다.
+const ONLY = new Set((process.env.ONLY || '').split(',').map((x) => x.trim()).filter(Boolean));
 const SERMON_LIST = process.env.SERMON_LIST || 'PLbDbHDX38DM1Jb724zG1ZaUcLJHpIEmXF';
 
 const { name, videos } = await fetchPlaylist(SERMON_LIST);
@@ -43,8 +47,9 @@ console.log(`  · 유튜브가 아닌 것(홈페이지 등) ${other.length}편\n
 if (off.length) {
   console.log(`재생목록에 없는데 설교로 올라가 있는 ${off.length}편${APPLY ? ' (설교에서 내립니다)' : ''}:`);
   for (const s of off) {
-    console.log(`  ${s.date}  ${s.title}   [${s.service || '-'}]  ${s.id}`);
-    if (APPLY) await s.ref.set({ category: 'etc' }, { merge: true });
+    const pick = !ONLY.size || ONLY.has(s.id);
+    console.log(`  ${s.date}  ${s.title}   [${s.service || '-'}]  ${s.id}${APPLY && pick ? '   ← 내림' : ''}`);
+    if (APPLY && pick) await s.ref.set({ category: 'etc' }, { merge: true });
   }
 }
 if (other.length) {

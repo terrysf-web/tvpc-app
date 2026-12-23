@@ -10,6 +10,9 @@ on:
         type: boolean
         required: false
         default: false
+      only:
+        description: '이것만 손대기 (쉼표로 구분, 비우면 전부)'
+        required: false
 
 jobs:
   check:
@@ -23,4 +26,5 @@ jobs:
       - env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           APPLY: ${{ inputs.apply && '1' || '0' }}
+          ONLY: ${{ inputs.only }}
         run: node scripts/check-offlist-sermons.mjs
