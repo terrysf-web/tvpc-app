@@ -192,6 +192,56 @@ function fromKoreanDate(text) {
 }
 
 /**
+ * 제목에 적힌 예배 날짜.
+ *
+ * 교회가 쓰는 표기가 하나가 아니다.
+ *   "[12/20/2026] 임마누엘, 하나님의 임재"                     ← 맨 앞 대괄호
+ *   "Who Will Even Notice? | John 1:10–14 | Living Way | 12.20.2026"  ← 맨 뒤 점
+ *
+ * 대괄호만 찾다가 영어예배 설교의 날짜를 놓치고 '올린 날짜'를 썼다. 주일
+ * 설교를 월요일에 올리므로 날짜가 하루 밀렸고, 그 바람에 주일 설교보다
+ * 최신으로 들어가 홈 화면 맨 앞(이번 주 설교) 자리를 차지했다.
+ *
+ * 미국식 월/일/연과 연-월-일 둘 다 읽는다. 연도가 네 자리(20xx)이고 달·날이
+ * 말이 될 때만 날짜로 본다 — 성경 장절(요 1:10–14)을 날짜로 잘못 읽지 않게.
+ */
+function dateInTitle(title) {
+  const t = String(title ?? '');
+  const ok = (y, mo, d) =>
+    mo >= 1 && mo <= 12 && d >= 1 && d <= 31
+      ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+      : null;
+  // 연도가 뒤 — 12/20/2026 · 12.20.2026 · 12-20-2026 (대괄호가 있든 없든)
+  for (const m of t.matchAll(/(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(20\d{2})/g)) {
+    const got = ok(Number(m[3]), Number(m[1]), Number(m[2]));
+    if (got) return got;
+  }
+  // 연도가 앞 — 2026-12-20 · 2026.12.20
+  for (const m of t.matchAll(/(20\d{2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})/g)) {
+    const got = ok(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (got) return got;
+  }
+  return null;
+}
+
+/**
+ * 같은 설교인지 가리는 열쇠 — 같은 날 같은 제목이면 같은 설교로 본다.
+ *
+ * 생중계가 끊겨 다시 올리거나 편집본을 따로 올리면 같은 설교가 영상 두 개로
+ * 남는다. 재생목록 안에서는 걸러 왔는데, 최근 영상 목록과 합칠 때는 영상
+ * 번호만 보고 합쳐서 같은 설교가 말씀 탭에 두 번 나왔다(2026-12-13 "올해가
+ * 가기 전에 해야 하는 일 – 용서" 등 여섯 쌍).
+ */
+function sermonKey(title, date) {
+  // 괄호·대괄호 안(성경 본문 표기)은 주보마다 표기가 달라 빼고 견준다
+  const bare = String(title ?? '')
+    .replace(/^\[\d{1,2}\/\d{1,2}\/\d{4}\]/, '')
+    .replace(/[[(][^\])]*[\])]/g, ' ')
+    .replace(/\s+/g, '');
+  return `${date ?? ''}|${bare}`;
+}
+
+/**
  * 영상 업로드 날짜 — 시청 페이지에서 읽는다.
  *
  * 유튜브가 표기를 바꿔서, 예전 모양("uploadDate":"2023-09-24")은 이제
@@ -257,8 +307,8 @@ async function fetchVideoDate(id) {
   try {
     const html = await fetchText(`https://www.youtube.com/watch?v=${id}&hl=ko`, 2);
     const t = html.match(/"title":\{"runs":\[\{"text":"([^"]+)"/)?.[1] ?? '';
-    const m = t.match(/\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]/);
-    if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    const fromTitle = dateInTitle(t);
+    if (fromTitle) return fromTitle;
     const iso =
       html.match(/"uploadDate":"(\d{4}-\d{2}-\d{2})/) ||
       html.match(/"publishDate":"(\d{4}-\d{2}-\d{2})/);
@@ -333,6 +383,16 @@ function parseVideo(rawTitle, published, videoId = '') {
   if (dm) {
     date = `${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}`;
     title = title.slice(dm[0].length).trim();
+  } else {
+    // 영어예배는 날짜를 맨 뒤에 붙인다 — "... | Living Way | 12.20.2026".
+    // 날짜를 읽고, 화면에 날짜가 두 번 보이지 않게 그 꼬리는 떼어낸다.
+    const tail = dateInTitle(title);
+    if (tail) {
+      date = date || tail;
+      title = title
+        .replace(/\s*[|·-]?\s*\d{1,2}\s*[./-]\s*\d{1,2}\s*[./-]\s*20\d{2}\s*$/, '')
+        .trim();
+    }
   }
 
   // 팟캐스트는 발표자 이름이 제목 맨 앞에 "| 우연희, 원승환]"처럼(여는
@@ -695,6 +755,12 @@ async function syncWebSermons() {
  * 사실이 더 확실하므로, 날짜의 요일로 가린다.
  */
 function classify(title, date) {
+  // 영어예배(Living Way)는 한국어 주일예배와 따로 드린다. 같은 주일이라
+  // 날짜만으로는 구별이 안 되므로 제목에 적힌 예배 이름으로 가린다.
+  // 홈 화면 '이번 주 설교'가 주일예배(한국어 본 예배)를 집도록 하기 위해서다.
+  if (/living\s*way/i.test(title)) return '영어예배';
+  // 어린이 설교는 본 예배 설교와 같은 주일에 따로 올라온다
+  if (/어린이\s*설교|유년부|유초등부/.test(title)) return '어린이 설교';
   // "성령집회"에도 '집회'가 들어 있으므로 금요부터 가린다
   if (/금요|성령집회/.test(title)) return '금요성령집회';
   if (/수요/.test(title)) return '수요예배';
@@ -776,15 +842,10 @@ if (BACKFILL) {
     /* RSS 실패해도 다른 출처로 진행 */
   }
 
-  const titleDate = (t) => {
-    const m = t.match(/\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]/);
-    return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null;
-  };
-
   const dates = new Map();
   let fromHtml = 0;
   for (const v of fresh) {
-    const d = titleDate(v.title) || rssDates.get(v.id) || (await fetchUploadDate(v.id));
+    const d = dateInTitle(v.title) || rssDates.get(v.id) || (await fetchUploadDate(v.id));
     if (d) {
       dates.set(v.id, d);
       if (!titleDate(v.title) && !rssDates.has(v.id)) fromHtml += 1;
@@ -834,10 +895,7 @@ if (BACKFILL) {
     entries = [];
     for (const v of uploads) {
       if (entries.length >= MAX_VIDEOS) break;
-      const m = v.title.match(/\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]/);
-      const published = m
-        ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
-        : await fetchUploadDate(v.id);
+      const published = dateInTitle(v.title) || (await fetchUploadDate(v.id));
       if (published) entries.push({ id: v.id, title: v.title, published });
     }
   }
@@ -901,24 +959,15 @@ async function loadSermonList() {
   // 같은 설교가 여러 번 올라간 경우(같은 날·같은 제목) 목록에서 앞선 것 하나만.
   // 실제로 2025-11-02 "감사하는 인생"이 세 번, 11-09 "감사를 표현하는 믿음"이
   // 두 번 들어 있다 — 그대로 두면 말씀 탭에 같은 설교가 여러 번 나온다.
-  const keyOf = (v) => {
-    const dm = v.title.match(/^\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*/);
-    const date = dm ? `${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}` : '';
-    // 괄호·대괄호 안(성경 본문 표기)은 주보마다 표기가 달라 빼고 견준다
-    const bare = v.title
-      .replace(/^\[\d{1,2}\/\d{1,2}\/\d{4}\]/, '')
-      .replace(/[[(][^\])]*[\])]/g, ' ')
-      .replace(/\s+/g, '');
-    return `${date}|${bare}`;
-  };
+  const keyOf = (v) => sermonKey(v.title, dateInTitle(v.title) ?? '');
 
   const out = [];
   const seenKey = new Map();
   const noDate = [];
   const dupes = [];
   for (const v of list) {
-    const dm = v.title.match(/^\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]\s*/);
-    if (!dm) {
+    const published = dateInTitle(v.title);
+    if (!published) {
       noDate.push(v);
       continue;
     }
@@ -928,11 +977,7 @@ async function loadSermonList() {
       continue;
     }
     seenKey.set(key, v.id);
-    out.push({
-      id: v.id,
-      title: v.title,
-      published: `${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}`,
-    });
+    out.push({ id: v.id, title: v.title, published });
   }
 
   // 제목에 날짜가 없는 영상은 이미 저장된 날짜를 쓰고, 그것도 없으면
@@ -958,14 +1003,29 @@ async function loadSermonList() {
 {
   const fromList = await loadSermonList();
   const have = new Set(videos.map((v) => v.id));
+  // 영상 번호가 달라도 같은 날 같은 제목이면 같은 설교다 — 다시 올린 것이거나
+  // 편집본이다. 먼저 들어온 것 하나만 남긴다.
+  const haveKey = new Map();
+  for (const v of videos) haveKey.set(sermonKey(v.title, v.published ?? dateInTitle(v.title)), v.title);
   let added = 0;
+  const twice = [];
   for (const v of fromList) {
     if (have.has(v.id)) continue;
+    const key = sermonKey(v.title, v.published);
+    if (haveKey.has(key)) {
+      twice.push(v.title);
+      continue;
+    }
     have.add(v.id);
+    haveKey.set(key, v.title);
     videos.push(v);
     added++;
   }
   if (added) console.log(`  → 설교 재생목록에서 ${added}개 추가 (모두 ${videos.length}개)`);
+  if (twice.length) {
+    console.log(`  · 최근 영상에 이미 있는 같은 설교 ${twice.length}개 건너뜀:`);
+    for (const t of twice) console.log(`      – ${t}`);
+  }
 }
 
 bulletinSongs = await loadBulletinSongs();
@@ -996,8 +1056,14 @@ for (const v of videos) {
   // 아무도 못 찾았을 때만 쓴다(그동안은 설교면 무조건 담임목사로 덮었다).
   if (p.speaker) {
     payload.preacher = p.speaker;
-  } else if (p.category === 'sermon') {
+  } else if (p.category === 'sermon' && service !== '영어예배') {
     payload.preacher = PREACHER_DEFAULT;
+  } else if (service === '영어예배') {
+    // 영어예배는 담임목사님이 설교하시는 자리가 아니다. 누군지 모르면서
+    // 담임목사님 이름을 붙이면 없는 사실을 적는 것이므로, 기본값으로 채워
+    // 둔 것이면 지운다. 사람이 따로 넣어 둔 이름은 건드리지 않는다.
+    const had = (await db.doc(`sermons/yt-${v.id}`).get()).get('preacher');
+    if (had === PREACHER_DEFAULT) payload.preacher = '';
   } else if (MANUAL_PREACHER_OVERRIDES[v.id]) {
     payload.preacher = MANUAL_PREACHER_OVERRIDES[v.id];
   }
@@ -1065,12 +1131,9 @@ async function syncChurchVideos() {
     const cur = await ref.get();
     // 날짜 — 제목의 [MM/DD/YYYY], 없으면 이미 저장된 값, 그것도 없으면
     // 유튜브 시청 페이지에서 한 번 읽어 온다(다음부터는 저장된 값을 쓴다).
-    const fromTitle = v.title.match(/\[(\d{1,2})\/(\d{1,2})\/(\d{4})\]/);
     // REFRESH_CHURCH_DATES=1이면 저장된 날짜를 믿지 않고 유튜브에서 다시
     // 읽는다 — 날짜 읽기가 고장났던 동안 오늘 날짜로 채워진 것을 바로잡을 때.
-    const titleDate = fromTitle
-      ? `${fromTitle[3]}-${fromTitle[1].padStart(2, '0')}-${fromTitle[2].padStart(2, '0')}`
-      : null;
+    const titleDate = dateInTitle(v.title);
     let date = titleDate || (REFRESH_CHURCH_DATES ? null : cur.get('date'));
     if (!date) date = (await fetchUploadDate(v.id)) || cur.get('date') || null;
     if (!date) {

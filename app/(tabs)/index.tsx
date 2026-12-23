@@ -102,10 +102,15 @@ export default function HomeScreen() {
 
   // 홈 최근 설교 카드에는 실제 설교만 (팟캐스트·찬양 영상 제외)
   const onlySermons = sermons.filter((s) => (s.category ?? 'sermon') === 'sermon');
-  const featured = onlySermons.find((s) => s.featured) ?? onlySermons[0];
+  // 홈에 '이번 주 설교'로 내세우는 것은 한국어 주일 본 예배다. 같은 주일에
+  // 영어예배(Living Way)나 어린이 설교 영상이 함께 올라오면 그쪽이 먼저
+  // 잡혀 주일 설교가 밀려났다 — 실제로 2026-12-20 영어예배가 홈 맨 앞을
+  // 차지했다. 본 예배가 하나도 없을 때만 나머지 중 최신으로 내려간다.
+  const mainService = onlySermons.filter((s) => (s.service || '주일예배') === '주일예배');
   // 주일예배 다시보기는 관리자가 고른 featured가 아니라 가장 최근 설교를
   // 바로 튼다 — 재생목록 페이지만 뜨고 안 넘어가던 문제 수정
-  const latestSermon = onlySermons[0];
+  const latestSermon = mainService[0] ?? onlySermons[0];
+  const featured = onlySermons.find((s) => s.featured) ?? latestSermon;
   // 다가오는 일정 — 달력 표시용으로 보관하는 지난 일정은 건너뛴다
   const eventKey = (e: (typeof events)[number]): string => {
     if (e.sortKey && /^\d{4}-\d{2}-\d{2}$/.test(e.sortKey)) return e.sortKey;
