@@ -45,9 +45,17 @@ for (const s of rows) {
   if (inTitle && inTitle !== s.date) patch.date = inTitle;
   if (bare && bare !== title) patch.title = bare;
 
+  // 예배 구분은 조심해서 고친다. 저장된 제목은 동기화가 이미 앞머리를
+  // 떼어낸 뒤라 유튜브 원제목보다 아는 것이 적다. 예를 들어 "설립 44주년
+  // 말씀집회 둘째날 새벽 - 나는 성령으로 충만한가?"는 저장될 때 "나는
+  // 성령으로 충만한가?"만 남아, 다시 계산하면 '새벽'이 사라져 엉뚱하게
+  // 바뀐다. 그래서 저장된 제목만 보고도 확실한 것만 고친다:
+  //   · 제목에 예배 이름이 그대로 적혀 있는 것 (영어예배 · 어린이 설교)
+  //   · 날짜를 고쳐서 요일이 달라진 것
   const date = patch.date ?? s.date;
   const service = classify(title, date);
-  if (service !== s.service) {
+  const SAFE = new Set(['영어예배', '어린이 설교']);
+  if (service !== s.service && (SAFE.has(service) || patch.date)) {
     patch.service = service;
     patch.subtitle = service;
   }

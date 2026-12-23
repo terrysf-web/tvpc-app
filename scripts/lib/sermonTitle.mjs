@@ -71,6 +71,9 @@ export function classify(title, date) {
   if (/living\s*way/i.test(title)) return '영어예배';
   // 어린이 설교는 본 예배 설교와 같은 주일에 따로 올라온다
   if (/어린이\s*설교|유년부|유초등부/.test(title)) return '어린이 설교';
+  // 성금요일(수난일) 예배는 금요일이지만 금요성령집회가 아니다 — '금요'가
+  // 들어 있다고 집회로 보면 고난주간 예배가 매주 집회로 둔갑한다.
+  if (/성금요일|수난일|[Gg]ood\s*[Ff]riday/.test(title)) return '특별예배';
   // "성령집회"에도 '집회'가 들어 있으므로 금요부터 가린다
   if (/금요|성령집회/.test(title)) return '금요성령집회';
   if (/수요/.test(title)) return '수요예배';
