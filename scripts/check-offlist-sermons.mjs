@@ -58,6 +58,20 @@ console.log(`설교로 올라가 있는 것 ${rows.length}편`);
 console.log(`  · 유튜브 영상 ${yt.length}편 — 그중 재생목록에 있는 것 ${yt.length - off.length}편, 없는 것 ${off.length}편`);
 console.log(`  · 유튜브가 아닌 것(홈페이지 등) ${other.length}편\n`);
 
+// ONLY로 직접 지목한 것은 재생목록에 있든 없든 내린다 — 같은 설교가 두 번
+// 올라가 있는 것처럼 눈으로 보고 정해야 하는 경우에 쓴다.
+const byId = new Map(rows.map((r) => [r.id, r]));
+const named = [...ONLY].filter((id) => byId.has(id) && !off.some((o) => o.id === id));
+if (named.length) {
+  console.log(`직접 지목한 ${named.length}편${APPLY ? ' (설교에서 내립니다)' : ''}:`);
+  for (const id of named) {
+    const s = byId.get(id);
+    console.log(`  ${s.date}  ${s.title}   [${s.service || '-'}]  ${s.id}${APPLY ? '   ← 내림' : ''}`);
+    if (APPLY) await s.ref.set({ category: 'etc' }, { merge: true });
+  }
+  console.log('');
+}
+
 if (off.length) {
   console.log(`재생목록에 없는데 설교로 올라가 있는 ${off.length}편${APPLY ? ' (설교에서 내립니다)' : ''}:`);
   for (const s of off) {
