@@ -17,6 +17,7 @@ import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHasUnreadAlerts } from '../../src/alertsUnread';
+import { latestMainSermon, pickFeaturedSermon } from '../../src/sermonPick';
 import { FadeInUp } from '../../src/components/FadeInUp';
 import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { useLatestBulletinWeekInfo } from '../../src/data/bulletin';
@@ -106,11 +107,10 @@ export default function HomeScreen() {
   // 영어예배(Living Way)나 어린이 설교 영상이 함께 올라오면 그쪽이 먼저
   // 잡혀 주일 설교가 밀려났다 — 실제로 2026-12-20 영어예배가 홈 맨 앞을
   // 차지했다. 본 예배가 하나도 없을 때만 나머지 중 최신으로 내려간다.
-  const mainService = onlySermons.filter((s) => (s.service || '주일예배') === '주일예배');
   // 주일예배 다시보기는 관리자가 고른 featured가 아니라 가장 최근 설교를
   // 바로 튼다 — 재생목록 페이지만 뜨고 안 넘어가던 문제 수정
-  const latestSermon = mainService[0] ?? onlySermons[0];
-  const featured = onlySermons.find((s) => s.featured) ?? latestSermon;
+  const latestSermon = latestMainSermon(onlySermons);
+  const featured = pickFeaturedSermon(onlySermons);
   // 다가오는 일정 — 달력 표시용으로 보관하는 지난 일정은 건너뛴다
   const eventKey = (e: (typeof events)[number]): string => {
     if (e.sortKey && /^\d{4}-\d{2}-\d{2}$/.test(e.sortKey)) return e.sortKey;

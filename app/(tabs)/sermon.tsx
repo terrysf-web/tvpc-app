@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhotoSlot } from '../../src/components/PhotoSlot';
+import { pickFeaturedSermon } from '../../src/sermonPick';
 import { DawnSermonList } from '../../src/components/DawnSermonList';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
 import { useSermons } from '../../src/data/hooks';
@@ -72,7 +73,7 @@ export default function SermonScreen() {
   const sermons = all.filter(isSermon);
   const podcasts = all.filter((s) => s.category === 'podcast');
 
-  const featured = sermons.find((s) => s.featured) ?? sermons[0];
+  const featured = pickFeaturedSermon(sermons);
   // 섬네일을 못 불러오면 카드가 텅 비지 않도록 제목을 대신 보여준다
   const featuredThumb = featured ? sermonThumb(featured) : null;
   const [featuredFailed, setFeaturedFailed] = useState(false);
