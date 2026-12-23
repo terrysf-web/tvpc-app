@@ -53,7 +53,10 @@ export default function WatchScreen() {
   };
 
   // 화면을 꽉 채우되 영상 비율(16:9)은 유지 — 가로가 좁으면 폭 기준, 넓으면 높이 기준
-  const avail = { w: width, h: Math.max(height - insets.top - insets.bottom - 96, 180) };
+  const avail = {
+    w: width,
+    h: Math.max(height - insets.top - TOP_BAR_H - insets.bottom - 96, 180),
+  };
   const byWidth = { w: avail.w, h: (avail.w * 9) / 16 };
   const size = byWidth.h <= avail.h ? byWidth : { w: (avail.h * 16) / 9, h: avail.h };
 
@@ -89,7 +92,35 @@ export default function WatchScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.playerArea, { paddingTop: insets.top }]}>
+      {/* 닫기 · 전체화면 — 글자까지 넣어, 아이콘이 안 그려져도 보이게 한다.
+          영상 위에 떠 있던 동그란 아이콘 하나는 검은 화면에서 눈에 띄지
+          않아, 영상을 튼 뒤 돌아갈 길이 없어 보였다. */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
+        <Pressable
+          style={styles.barBtn}
+          onPress={close}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="닫기"
+        >
+          <X size={17} color="#FFFFFF" strokeWidth={2.4} />
+          <Text style={styles.barBtnText}>닫기</Text>
+        </Pressable>
+        {Platform.OS === 'web' && v ? (
+          <Pressable
+            style={styles.barBtn}
+            onPress={goFullscreen}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="전체화면"
+          >
+            <Maximize size={16} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.barBtnText}>전체화면</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.playerArea}>
         {Platform.OS === 'web' && v ? (
           <View style={{ width: size.w, height: size.h, backgroundColor: '#000' }}>
             {React.createElement('iframe' as never, {
@@ -153,29 +184,36 @@ export default function WatchScreen() {
         ) : null}
       </View>
 
-      {/* 닫기 · 전체화면 — 영상 위에 떠 있는 버튼 */}
-      <Pressable
-        style={[styles.iconBtn, { top: insets.top + 8, left: 12 }]}
-        onPress={close}
-        hitSlop={10}
-      >
-        <X size={20} color="#FFFFFF" strokeWidth={2.2} />
-      </Pressable>
-      {Platform.OS === 'web' && v ? (
-        <Pressable
-          style={[styles.iconBtn, { top: insets.top + 8, right: 12 }]}
-          onPress={goFullscreen}
-          hitSlop={10}
-        >
-          <Maximize size={19} color="#FFFFFF" strokeWidth={2.2} />
-        </Pressable>
-      ) : null}
     </View>
   );
 }
 
+/** 상단 줄 높이(패딩 제외) — 영상 크기를 잡을 때 빼 준다 */
+const TOP_BAR_H = 46;
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#000000', justifyContent: 'center' },
+  screen: { flex: 1, backgroundColor: '#000000' },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+    gap: 8,
+  },
+  barBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 34,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  barBtnText: { fontFamily: font.bold, fontSize: 13.5, color: '#FFFFFF' },
   playerArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   title: {
     fontFamily: font.bold,
@@ -198,13 +236,4 @@ const styles = StyleSheet.create({
   songItemTextActive: { fontFamily: font.bold, color: '#FFFFFF' },
   ytLinkBtn: { marginTop: 10, alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 14 },
   ytLinkText: { fontFamily: font.medium, fontSize: 13, color: 'rgba(255,255,255,0.62)' },
-  iconBtn: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
