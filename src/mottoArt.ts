@@ -32,21 +32,20 @@ const BANNER_FALLBACK = '/wall-banner-2026.jpg';
  */
 export const POSTER_EDGE = {
   colors: [
-    '#AECDE2',
-    '#BDD7E6',
-    '#D0DFE4',
-    '#EEE3C7',
-    '#434434',
-    '#A86B3C',
-    '#BE8E5F',
-    '#F5DCB3',
-    '#F6DDB4',
+    '#AECCE4',
+    '#C1D8E6',
+    '#D4E3E4',
+    '#F1E5C7',
+    '#434534',
+    '#6B401D',
+    '#CC9E6D',
+    '#F9E1B3',
+    '#F9E1B3',
   ],
   stops: [0, 0.2, 0.35, 0.5, 0.62, 0.72, 0.82, 0.92, 1],
 } as const;
 
-/** 포스터 맨 아랫줄 색 — 포스터 아래에 단추를 놓을 때 바탕으로 쓴다 */
-export const POSTER_FOOT_BG = '#F6DDB4';
+export const POSTER_FOOT_BG = '#F9E1B3';
 
 /** 표어 배지에서 해를 뽑는다 — '2027' · '2027 교회 표어' 모두 '2027' */
 function yearIn(badge: string | undefined): string {
