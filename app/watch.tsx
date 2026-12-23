@@ -53,10 +53,8 @@ export default function WatchScreen() {
   };
 
   // 화면을 꽉 채우되 영상 비율(16:9)은 유지 — 가로가 좁으면 폭 기준, 넓으면 높이 기준
-  const avail = {
-    w: width,
-    h: Math.max(height - insets.top - TOP_BAR_H - insets.bottom - 96, 180),
-  };
+  const barHeight = insets.top + TOP_BAR_H;
+  const avail = { w: width, h: Math.max(height - barHeight - insets.bottom - 96, 180) };
   const byWidth = { w: avail.w, h: (avail.w * 9) / 16 };
   const size = byWidth.h <= avail.h ? byWidth : { w: (avail.h * 16) / 9, h: avail.h };
 
@@ -78,7 +76,36 @@ export default function WatchScreen() {
     else router.replace('/media');
   };
 
-  // 기기 전체화면 — 안드로이드·컴퓨터에서 동작. 아이폰은 재생기 안 전체화면 버튼을 쓴다.
+  // 아이폰 사파리는 iframe을 기기 전체화면으로 만드는 길이 아예 없다
+  // (video 요소에만 되는데, 그 video는 유튜브 iframe 안이라 손댈 수 없다).
+  // 그래서 눌러도 아무 일이 없었다. 되는 기기에서만 버튼을 보여준다 —
+  // 아이폰에서는 재생기 오른쪽 아래, 유튜브가 그려 주는 버튼을 쓰면 된다.
+  const canFullscreen =
+    Platform.OS === 'web' &&
+    typeof document !== 'undefined' &&
+    Boolean(
+      (document as unknown as { fullscreenEnabled?: boolean }).fullscreenEnabled ||
+        (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled,
+    );
+
+  // 가로로 돌렸다 세로로 돌아오면 페이지가 아래로 밀려 상단 줄이 화면
+  // 밖으로 나가 버린다(아이폰에서 영상이 전체화면에 들어갔다 나올 때도
+  // 같다). 그때마다 맨 위로 되돌린다.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const toTop = () => window.scrollTo(0, 0);
+    const events = ['orientationchange', 'resize', 'pageshow'];
+    events.forEach((e) => window.addEventListener(e, toTop));
+    document.addEventListener('fullscreenchange', toTop);
+    document.addEventListener('webkitfullscreenchange', toTop);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, toTop));
+      document.removeEventListener('fullscreenchange', toTop);
+      document.removeEventListener('webkitfullscreenchange', toTop);
+    };
+  }, []);
+
+  // 기기 전체화면 — 안드로이드·컴퓨터에서 동작.
   const goFullscreen = () => {
     const el = frameRef.current as (HTMLElement & {
       webkitRequestFullscreen?: () => void;
@@ -92,33 +119,8 @@ export default function WatchScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* 닫기 · 전체화면 — 글자까지 넣어, 아이콘이 안 그려져도 보이게 한다.
-          영상 위에 떠 있던 동그란 아이콘 하나는 검은 화면에서 눈에 띄지
-          않아, 영상을 튼 뒤 돌아갈 길이 없어 보였다. */}
-      <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-        <Pressable
-          style={styles.barBtn}
-          onPress={close}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="닫기"
-        >
-          <X size={17} color="#FFFFFF" strokeWidth={2.4} />
-          <Text style={styles.barBtnText}>닫기</Text>
-        </Pressable>
-        {Platform.OS === 'web' && v ? (
-          <Pressable
-            style={styles.barBtn}
-            onPress={goFullscreen}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="전체화면"
-          >
-            <Maximize size={16} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={styles.barBtnText}>전체화면</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {/* 떠 있는 상단 줄이 가릴 자리를 비워 둔다 */}
+      <View style={{ height: barHeight }} />
 
       <View style={styles.playerArea}>
         {Platform.OS === 'web' && v ? (
@@ -184,12 +186,54 @@ export default function WatchScreen() {
         ) : null}
       </View>
 
+      {/* 닫기 · 전체화면 — 글자까지 넣어, 아이콘이 안 그려져도 보이게 한다.
+          영상 위에 떠 있던 동그란 아이콘 하나는 검은 화면에서 눈에 띄지
+          않아, 영상을 튼 뒤 돌아갈 길이 없어 보였다. */}
+      <View style={[styles.topBar, pinTop, { paddingTop: insets.top + 6 }]}>
+        <Pressable
+          style={styles.barBtn}
+          onPress={close}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="닫기"
+        >
+          <X size={17} color="#FFFFFF" strokeWidth={2.4} />
+          <Text style={styles.barBtnText}>닫기</Text>
+        </Pressable>
+        {canFullscreen && v ? (
+          <Pressable
+            style={styles.barBtn}
+            onPress={goFullscreen}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="전체화면"
+          >
+            <Maximize size={16} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.barBtnText}>전체화면</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 /** 상단 줄 높이(패딩 제외) — 영상 크기를 잡을 때 빼 준다 */
 const TOP_BAR_H = 46;
+
+/**
+ * 상단 줄을 화면에 붙박는다.
+ *
+ * 웹에서는 position:'fixed' — 페이지가 아래로 밀려도 줄은 화면 맨 위에
+ * 남는다. 가로로 돌렸다 세로로 돌아왔을 때 닫기 버튼이 사라지던 까닭이
+ * 이것이다. react-native 쪽 타입에는 'fixed'가 없어 단언으로 넘긴다.
+ */
+const pinTop = {
+  position: Platform.OS === 'web' ? 'fixed' : 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  zIndex: 30,
+} as unknown as { position: 'absolute' };
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },
