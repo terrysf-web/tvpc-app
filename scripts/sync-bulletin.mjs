@@ -1615,6 +1615,41 @@ async function encode(img) {
  * 있어 아주 조금만 봐준다 — 서로 다른 면은 이 기준에 걸리지 않는다
  * (같은 주보의 다른 면끼리 실측 8.2·8.4, 기준은 3).
  */
+/**
+ * 한 면에 적힌 글을 가져온다 — 그림만 견주면 가릴 수 없는 것을 가린다.
+ *
+ * 같은 쪽을 두 번 찍은 주보인지, 서로 다른 두 면인지는 글을 보면 확실하다.
+ * 그림은 비슷해 보여도(흰 바탕에 글이 있는 두 면은 늘 비슷하다) 글이 같으면
+ * 같은 쪽이고, 글이 다르면 다른 쪽이다. 글은 밖으로 내보내지 않고, 길이와
+ * 같은지 여부만 기록에 남긴다.
+ */
+function faceText(pageNo, x, y, w, h) {
+  try {
+    return execFileSync(
+      'pdftotext',
+      ['-f', String(pageNo), '-l', String(pageNo),
+       '-x', String(Math.round(x)), '-y', String(Math.round(y)),
+       '-W', String(Math.round(w)), '-H', String(Math.round(h)),
+       join(dir, 'in.pdf'), '-'],
+      { encoding: 'utf8' },
+    ).replace(/\s+/g, '');
+  } catch {
+    return '';
+  }
+}
+
+/** PDF 한 쪽의 크기(포인트) — 글을 가져올 자리를 잡는 데 쓴다 */
+function pageSizePts() {
+  try {
+    const info = execFileSync('pdfinfo', [join(dir, 'in.pdf')], { encoding: 'utf8' });
+    const m = info.match(/Page size:\s+([\d.]+) x ([\d.]+)/);
+    return m ? { w: Number(m[1]), h: Number(m[2]) } : null;
+  } catch {
+    return null;
+  }
+}
+const ptSize = pageSizePts();
+
 const thumbOf = (img) => img.clone().greyscale().resize(64, 88, { fit: 'fill' }).raw().toBuffer();
 const diffOf = (a, b) => {
   let sum = 0;
@@ -1625,18 +1660,19 @@ const diffOf = (a, b) => {
 const halves = [];
 let hadTwin = false;
 
-async function addFace(img, w, h, label) {
+async function addFace(img, w, h, label, text = '') {
   const thumb = await thumbOf(img);
   for (const prev of halves) {
     const d = diffOf(thumb, prev.thumb);
-    console.log(`    ${label} ↔ ${prev.label}: 차이 ${d.toFixed(1)}`);
-    if (d < 3) {
+    const sameText = Boolean(text) && text === prev.text;
+    console.log(`    ${label} ↔ ${prev.label}: 그림 차이 ${d.toFixed(1)}${sameText ? ' · 글이 똑같음' : ''}`);
+    if (d < 3 || sameText) {
       hadTwin = true;
       console.log(`    · ${label}은 ${prev.label}과 같은 면입니다 — 건너뜁니다`);
       return;
     }
   }
-  halves.push({ buf: await encode(img), w, h, thumb, label });
+  halves.push({ buf: await encode(img), w, h, thumb, label, text });
 }
 
 /**
@@ -1679,9 +1715,19 @@ for (const f of sheetFiles) {
   if (wide) {
     const half = Math.floor(width / 2);
     const sides = ['왼쪽', '오른쪽'];
+    const pageNo = sheetFiles.indexOf(f) + 1;
+    const texts = ptSize
+      ? [0, 1].map((k) => faceText(pageNo, (ptSize.w / 2) * k, 0, ptSize.w / 2, ptSize.h))
+      : ['', ''];
+    if (texts[0] || texts[1]) {
+      const sameText = texts[0] === texts[1] && texts[0].length > 0;
+      console.log(
+        `    글자 수 왼쪽 ${texts[0].length} · 오른쪽 ${texts[1].length} — ${sameText ? '글이 똑같습니다(같은 쪽)' : '글이 다릅니다(다른 쪽)'}`,
+      );
+    }
     for (const [k, left] of [0, width - half].entries()) {
       const crop = sharp(await img.clone().extract({ left, top: 0, width: half, height }).toBuffer());
-      await addFace(crop, half, height, `${f} ${sides[k]}`);
+      await addFace(crop, half, height, `${f} ${sides[k]}`, texts[k]);
     }
   } else {
     await addFace(img, width, height, f);
