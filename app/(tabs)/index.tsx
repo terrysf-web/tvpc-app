@@ -626,7 +626,7 @@ export default function HomeScreen() {
               <Text style={styles.yearlyChipText}>{yearlySeason.year}</Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목 내기</Text>
+              <Text style={styles.yearlyLabel}>{yearlySeason.year}년 기도제목</Text>
               <Text style={styles.yearlySub} numberOfLines={1}>
                 {yearlySeason.deadline}까지 · 목사님이 한 해 동안 함께 기도합니다
               </Text>
