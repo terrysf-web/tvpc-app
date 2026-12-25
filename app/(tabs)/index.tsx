@@ -844,7 +844,8 @@ const styles = StyleSheet.create({
   heroScripture: {
     fontFamily: font.extraBold,
     fontSize: 13.5,
-    color: '#9A7628',
+    // 크림빛 하늘과 겹치는 자리라 옅은 금빛은 묻힌다 — 대비 6.3:1 까지 내렸다
+    color: '#6B4A0F',
     marginBottom: 7,
     textShadowColor: 'rgba(255,255,255,0.95)',
     textShadowRadius: 7,
