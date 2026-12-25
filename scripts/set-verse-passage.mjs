@@ -80,6 +80,12 @@ const payload = {
   translation: 'gae',
   imageUrl: null,
   source: 'auto',
+  // 앞서 올라가 있던 '생명의 삶'·'안식 주간' 표시를 함께 지운다.
+  // 2026-12-25 성탄절 카드에 "오늘의 말씀 · 생명의 삶"과 "안식 주간으로
+  // 새벽예배가 없습니다"가 그대로 남아, 성탄예배 본문 위에 엉뚱한 안내가
+  // 붙었다. 본문을 갈아 끼우면 그 본문에 딸린 표시도 같이 새로 써야 한다.
+  restWeek: false,
+  restNote: null,
 };
 if (sermon) payload.sermonTitle = sermon.slice(0, 60);
 
