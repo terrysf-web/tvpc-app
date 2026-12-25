@@ -377,10 +377,20 @@ export default function HomeScreen() {
           {showService ? (
             // 주일예배 안내도 시간대별 배경을 쓴다 (아침 예배 시간엔 아침 그림)
             <PhotoSlot uri={sb.uri} tone="deep" style={styles.hero}>
-              {/* 위·아래 그늘 — 밝은 사진에서도 배지·날짜·글씨가 묻히지 않게 */}
+              {/* 어두운 사진엔 위·아래 그늘, 밝은 수채화엔 왼쪽 흰 바탕.
+                  성탄 배경처럼 밝은 그림에 그늘을 덮으면 진한 남색 글씨가
+                  오히려 바탕에 묻힌다(교회 이름·시간 줄이 안 보였다).
+                  글씨가 놓이는 왼쪽만 흰빛으로 받치고, 별과 구유가 있는
+                  오른쪽은 그대로 둔다. */}
               <LinearGradient
-                colors={['rgba(10,26,52,0.55)', 'rgba(10,26,52,0.04)', 'rgba(10,26,52,0.50)']}
-                locations={[0, 0.42, 1]}
+                colors={
+                  sb.dark
+                    ? ['rgba(10,26,52,0.55)', 'rgba(10,26,52,0.04)', 'rgba(10,26,52,0.50)']
+                    : ['rgba(255,255,255,0.86)', 'rgba(255,255,255,0.62)', 'rgba(255,255,255,0)']
+                }
+                locations={sb.dark ? [0, 0.42, 1] : [0, 0.5, 0.92]}
+                start={sb.dark ? { x: 0.5, y: 0 } : { x: 0, y: 0.35 }}
+                end={sb.dark ? { x: 0.5, y: 1 } : { x: 1, y: 0.85 }}
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.heroTopRow}>
@@ -863,8 +873,8 @@ const styles = StyleSheet.create({
   // 밝은 사진 위에서는 바탕을 조금 더 진하게 (글씨는 그대로 흰색)
   heroDateDark: { backgroundColor: 'rgba(10,26,52,0.62)' },
   heroRefDark: {
-    color: '#1D5C9E',
-    textShadowColor: 'rgba(255,255,255,0.9)',
+    color: '#17406E',
+    textShadowColor: 'rgba(255,255,255,0.95)',
     textShadowRadius: 6,
     textShadowOffset: { width: 0, height: 0 },
   },
