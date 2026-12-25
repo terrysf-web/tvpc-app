@@ -1562,8 +1562,13 @@ let shareQuestions = [];
 }
 
 
+// 같은 PDF라도 다시 그려야 할 때가 있다 — 쪽을 나누는 방식을 고쳤을 때처럼.
+// 평소에는 꺼져 있어, 같은 주보로 여러 번 돌아도 그림을 다시 만들지 않는다.
+const REBUILD = process.env.REBUILD === '1';
+if (REBUILD) console.log('[주보] 다시 그리기: 같은 PDF라도 쪽 이미지를 새로 만듭니다.');
+
 const existing = await db.doc(`bulletins/${date}`).get();
-if (existing.exists && existing.get('pdfHash') === pdfHash) {
+if (!REBUILD && existing.exists && existing.get('pdfHash') === pdfHash) {
   console.log(`완료: ${date} 주보는 이미 최신입니다 (변경 없음).`);
   // 추출 결과가 기존 값과 다르면(로직 개선 등) 이미지는 그대로 두고 텍스트만 갱신
   const patch = {};
@@ -1599,23 +1604,54 @@ async function encode(img) {
   throw new Error('페이지 이미지가 너무 큽니다.');
 }
 
+/**
+ * 두 면이 같은 그림인가.
+ *
+ * 한 장에 같은 쪽을 두 번 찍은 주보가 있다(2026-12-25 성탄 주보가 그랬다).
+ * 그런 장을 반으로 가르면 똑같은 면이 둘 나와, 두 쪽짜리 주보가 네 쪽으로
+ * 보인다. 같은 PDF 내용을 같은 해상도로 그린 것이라 두 면은 거의 똑같이
+ * 나오므로, 작게 줄여 견주면 확실히 가려낸다. 가로 폭이 홀수일 때 한 점씩
+ * 어긋날 수 있어 아주 조금만 봐준다.
+ */
+async function looksSame(a, b) {
+  const tiny = (s) => s.clone().greyscale().resize(64, 88, { fit: 'fill' }).raw().toBuffer();
+  const [x, y] = await Promise.all([tiny(a), tiny(b)]);
+  let sum = 0;
+  for (let i = 0; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
+  const diff = sum / x.length;
+  return { same: diff < 3, diff };
+}
+
 const halves = [];
+let hadTwin = false;
 for (const f of sheetFiles) {
   const img = sharp(readFileSync(join(dir, f)));
   const { width, height } = await img.metadata();
-  if (width > height * 1.15) {
+  const wide = width > height * 1.15;
+  console.log(`  ${f}: ${width}×${height} ${wide ? '가로 — 반으로 가름' : '세로'}`);
+  if (wide) {
     const half = Math.floor(width / 2);
+    const parts = [];
     for (const left of [0, width - half]) {
-      const crop = sharp(await img.clone().extract({ left, top: 0, width: half, height }).toBuffer());
-      halves.push({ buf: await encode(crop), w: half, h: height });
+      parts.push(sharp(await img.clone().extract({ left, top: 0, width: half, height }).toBuffer()));
+    }
+    const { same, diff } = await looksSame(parts[0], parts[1]);
+    if (same) {
+      hadTwin = true;
+      console.log(`    · 좌우가 같은 면입니다(차이 ${diff.toFixed(1)}) — 한 면만 씁니다`);
+      halves.push({ buf: await encode(parts[0]), w: half, h: height });
+    } else {
+      console.log(`    · 좌우가 다른 면입니다(차이 ${diff.toFixed(1)})`);
+      for (const part of parts) halves.push({ buf: await encode(part), w: half, h: height });
     }
   } else {
     halves.push({ buf: await encode(img), w: width, h: height });
   }
 }
-// 접는 주보(가로 2장 = [4면|1면][2면|3면]) → 읽는 순서로 재배열
+// 접는 주보(가로 2장 = [4면|1면][2면|3면]) → 읽는 순서로 재배열.
+// 좌우가 같아 한 면씩만 남긴 주보는 접는 주보가 아니므로 순서를 건드리지 않는다.
 const ordered =
-  sheetFiles.length === 2 && halves.length === 4
+  !hadTwin && sheetFiles.length === 2 && halves.length === 4
     ? [halves[1], halves[2], halves[3], halves[0]]
     : halves;
 
