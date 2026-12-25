@@ -1638,6 +1638,32 @@ function faceText(pageNo, x, y, w, h) {
   }
 }
 
+/**
+ * 두 면의 글이 사실상 같은가.
+ *
+ * 같은 쪽을 두 번 찍었어도 글자 수가 한둘 어긋날 수 있다 — 가운데 자르는
+ * 자리에 글자가 걸치면 한쪽에서만 떨어져 나가기 때문이다(2026-12-25 성탄
+ * 주보가 343자 대 342자였다). 그래서 글자 하나까지 같기를 바라지 않고,
+ * 앞뒤로 얼마나 겹치는지를 본다. 서로 다른 면은 앞머리부터 갈라지므로
+ * 이 기준에 걸리지 않는다.
+ */
+function textSame(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const max = Math.max(a.length, b.length);
+  if (Math.min(a.length, b.length) / max < 0.9) return false;
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (
+    tail < a.length - head &&
+    tail < b.length - head &&
+    a[a.length - 1 - tail] === b[b.length - 1 - tail]
+  )
+    tail++;
+  return (head + tail) / max >= 0.95;
+}
+
 /** PDF 한 쪽의 크기(포인트) — 글을 가져올 자리를 잡는 데 쓴다 */
 function pageSizePts() {
   try {
@@ -1664,7 +1690,7 @@ async function addFace(img, w, h, label, text = '') {
   const thumb = await thumbOf(img);
   for (const prev of halves) {
     const d = diffOf(thumb, prev.thumb);
-    const sameText = Boolean(text) && text === prev.text;
+    const sameText = textSame(text, prev.text);
     console.log(`    ${label} ↔ ${prev.label}: 그림 차이 ${d.toFixed(1)}${sameText ? ' · 글이 똑같음' : ''}`);
     if (d < 3 || sameText) {
       hadTwin = true;
@@ -1720,7 +1746,7 @@ for (const f of sheetFiles) {
       ? [0, 1].map((k) => faceText(pageNo, (ptSize.w / 2) * k, 0, ptSize.w / 2, ptSize.h))
       : ['', ''];
     if (texts[0] || texts[1]) {
-      const sameText = texts[0] === texts[1] && texts[0].length > 0;
+      const sameText = textSame(texts[0], texts[1]);
       console.log(
         `    글자 수 왼쪽 ${texts[0].length} · 오른쪽 ${texts[1].length} — ${sameText ? '글이 똑같습니다(같은 쪽)' : '글이 다릅니다(다른 쪽)'}`,
       );
