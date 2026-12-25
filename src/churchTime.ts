@@ -93,8 +93,9 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     name: '성탄절 연합예배',
     start: 10 * 60,
     end: 11 * 60 + 30,
-    heroLine: '빛이 이르렀습니다\n함께 예배드려요',
-    times: '성탄절 연합예배 · 오전 10:00 · 본당',
+    // 주보에 적힌 설교 제목 그대로 — 지어낸 말을 올리지 않는다
+    heroLine: 'The Light has come!',
+    times: '이사야 60:1-3 · 오전 10:00 · 본당',
   },
 };
 
