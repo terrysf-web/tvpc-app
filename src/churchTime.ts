@@ -78,7 +78,7 @@ export function sundayPhase(now: Date = new Date()): SundayPhase {
 export type SpecialService = {
   /** 배지와 다시보기 단추에 쓰는 이름 */
   name: string;
-  /** 자정부터의 분 */
+  /** 자정부터의 분. 자정을 넘기는 예배(송구영신)는 end 가 1440 을 넘는다. */
   start: number;
   end: number;
   /** 카드 가운데 큰 글씨 (줄바꿈 가능) */
@@ -97,13 +97,39 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     heroLine: 'The Light has come!',
     times: '이사야 60:1-3 · 오전 10:00 · 본당',
   },
+  '2026-12-31': {
+    name: '송구영신예배',
+    start: 22 * 60,
+    // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
+    end: 24 * 60 + 30,
+    // 송구영신(送舊迎新)이라는 말 그대로. 설교 제목이 주보에 나오면 그것으로 바꾼다.
+    heroLine: '묵은해를 보내고\n새해를 맞으며',
+    times: '송구영신예배 · 밤 10:00 · 본당',
+  },
 };
+
+/** 교회 기준 어제 날짜 */
+function prevChurchDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() - 1);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`;
+}
 
 export type SpecialServiceNow = SpecialService & { over: boolean };
 
 /** 오늘이 특별예배 날이면 그 예배를, 아니면 null */
 export function specialService(now: Date = new Date()): SpecialServiceNow | null {
-  const s = SPECIAL_SERVICES[churchDate(now)];
-  if (!s) return null;
-  return { ...s, over: churchNow(now).minutes >= s.end };
+  const today = churchDate(now);
+  const { minutes } = churchNow(now);
+  const s = SPECIAL_SERVICES[today];
+  if (s) return { ...s, over: minutes >= s.end };
+  // 자정을 넘기는 예배 — 날짜가 바뀌었다고 예배 중인 카드를 내리면 안 된다.
+  // 송구영신예배는 새해 0시를 지나 끝난다.
+  const last = SPECIAL_SERVICES[prevChurchDate(today)];
+  if (last && last.end > 24 * 60 && minutes < last.end - 24 * 60) {
+    return { ...last, over: false };
+  }
+  return null;
 }
