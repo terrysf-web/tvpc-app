@@ -81,6 +81,10 @@ export type SpecialService = {
   /** 자정부터의 분. 자정을 넘기는 예배(송구영신)는 end 가 1440 을 넘는다. */
   start: number;
   end: number;
+  /** 배지 아래 작은 줄 — 그날의 설교 제목 */
+  eyebrow: string;
+  /** 금빛 줄 — 본문과 시간·장소 */
+  scripture: string;
   /** 카드 가운데 큰 글씨 (줄바꿈 가능) */
   heroLine: string;
   /** 시간·장소 한 줄 */
@@ -94,8 +98,11 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     start: 10 * 60,
     end: 11 * 60 + 30,
     // 주보에 적힌 설교 제목 그대로 — 지어낸 말을 올리지 않는다
-    heroLine: 'The Light has come!',
-    times: '이사야 60:1-3 · 오전 10:00 · 본당',
+    eyebrow: 'The Light has come!',
+    scripture: '이사야 60:1-3',
+    // 성경봉독 첫 구절 — 한 문장으로 끊기는 자리까지만
+    heroLine: '일어나라 빛을 발하라',
+    times: '오전 10:00 · 본당',
   },
   '2026-12-31': {
     name: '송구영신예배',
@@ -103,8 +110,10 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
     end: 24 * 60 + 30,
     // 송구영신(送舊迎新)이라는 말 그대로. 설교 제목이 주보에 나오면 그것으로 바꾼다.
+    eyebrow: '한 해의 마지막 밤',
+    scripture: '',
     heroLine: '묵은해를 보내고\n새해를 맞으며',
-    times: '송구영신예배 · 밤 10:00 · 본당',
+    times: '밤 10:00 · 본당',
   },
 };
 

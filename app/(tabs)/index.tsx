@@ -386,11 +386,9 @@ export default function HomeScreen() {
                 colors={
                   sb.dark
                     ? ['rgba(10,26,52,0.55)', 'rgba(10,26,52,0.04)', 'rgba(10,26,52,0.50)']
-                    : ['rgba(255,255,255,0.86)', 'rgba(255,255,255,0.62)', 'rgba(255,255,255,0)']
+                    : ['rgba(255,255,255,0)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)']
                 }
-                locations={sb.dark ? [0, 0.42, 1] : [0, 0.5, 0.92]}
-                start={sb.dark ? { x: 0.5, y: 0 } : { x: 0, y: 0.35 }}
-                end={sb.dark ? { x: 0.5, y: 1 } : { x: 1, y: 0.85 }}
+                locations={[0, 0.42, 1]}
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.heroTopRow}>
@@ -405,8 +403,14 @@ export default function HomeScreen() {
               </View>
               <View style={styles.heroBottom}>
                 <Text style={[styles.heroRef, !sb.dark && styles.heroRefDark]}>
-                  {churchInfo.nameKo}
+                  {special && !special.over ? special.eyebrow : churchInfo.nameKo}
                 </Text>
+                {/* 금빛 한 줄 — 본문과 시간·장소. 교회에서 보내주신 시안의 결을 따른다. */}
+                {special && !special.over && (
+                  <Text style={styles.heroScripture}>
+                    {[special.scripture, special.times].filter(Boolean).join(' · ')}
+                  </Text>
+                )}
                 <Text style={[styles.heroVerse, !sb.dark && styles.heroVerseDark]}>
                   {/* 줄을 억지로 끊지 않는다 — 글씨를 19.5로 줄이면서 한 줄에
                       들어가는 말까지 두 줄로 내려가 가운데가 비어 보였다.
@@ -424,7 +428,9 @@ export default function HomeScreen() {
                 </Text>
                 <Text style={[styles.sundayTimes, !sb.dark && styles.sundayTimesDark]}>
                   {special
-                    ? special.times
+                    ? special.over
+                      ? [special.scripture, special.times].filter(Boolean).join(' · ')
+                      : ''
                     : isMonday
                       ? '어제 받은 말씀을 품고 한 주를 시작해요'
                       : weekServiceHeading
@@ -834,6 +840,16 @@ const styles = StyleSheet.create({
     ...textShadow,
   },
   heroRestNoteDark: { color: colors.primary },
+  // 시안의 금빛 줄 — 본문과 시간을 한 줄에
+  heroScripture: {
+    fontFamily: font.extraBold,
+    fontSize: 13.5,
+    color: '#9A7628',
+    marginBottom: 7,
+    textShadowColor: 'rgba(255,255,255,0.95)',
+    textShadowRadius: 7,
+    textShadowOffset: { width: 0, height: 0 },
+  },
   heroVerse: {
     fontFamily: font.extraBold,
     fontSize: 19.5,
@@ -873,15 +889,15 @@ const styles = StyleSheet.create({
   // 밝은 사진 위에서는 바탕을 조금 더 진하게 (글씨는 그대로 흰색)
   heroDateDark: { backgroundColor: 'rgba(10,26,52,0.62)' },
   heroRefDark: {
-    color: '#17406E',
+    color: '#1F3A5F',
     textShadowColor: 'rgba(255,255,255,0.95)',
-    textShadowRadius: 6,
+    textShadowRadius: 7,
     textShadowOffset: { width: 0, height: 0 },
   },
   heroVerseDark: {
-    color: '#122B4F',
-    textShadowColor: 'rgba(255,255,255,0.9)',
-    textShadowRadius: 8,
+    color: '#11161F',
+    textShadowColor: 'rgba(255,255,255,0.95)',
+    textShadowRadius: 9,
     textShadowOffset: { width: 0, height: 0 },
   },
   // 밝은 배경에서는 단색 남색이 수채화 위에서 무겁게 튀므로,
@@ -893,9 +909,9 @@ const styles = StyleSheet.create({
   },
   heroBtnTextDark: { color: '#17406E' },
   sundayTimesDark: {
-    color: '#17406E',
-    textShadowColor: 'rgba(255,255,255,0.9)',
-    textShadowRadius: 6,
+    color: '#1F3A5F',
+    textShadowColor: 'rgba(255,255,255,0.95)',
+    textShadowRadius: 7,
     textShadowOffset: { width: 0, height: 0 },
   },
   heroBtnGhostLight: {
