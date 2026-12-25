@@ -10,6 +10,7 @@
  *
  * 실행: GitHub Actions → "Set verse passage (one-off)"
  *   DATE=2026-12-25  REF=이사야 60:1-3  LABEL=성탄절 연합예배  [SERMON=설교 제목]
+ *   TITLE을 주면 제목을 그대로 쓴다(LABEL 대신).
  *   DRY=1 이면 무엇을 쓸지 보여주기만 한다.
  */
 import { readFileSync } from 'node:fs';
@@ -22,6 +23,8 @@ const date = (process.env.DATE ?? '').trim();
 const refIn = (process.env.REF ?? '').trim();
 const label = (process.env.LABEL ?? '').trim();
 const sermon = (process.env.SERMON ?? '').trim();
+// 제목을 통째로 정하고 싶을 때 — 비우면 "본문 (붙일 말)" 꼴로 만든다
+const titleIn = (process.env.TITLE ?? '').trim();
 const DRY = process.env.DRY === '1';
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !refIn) {
   console.error('DATE(YYYY-MM-DD)와 REF(예: 이사야 60:1-3)가 필요합니다.');
@@ -72,7 +75,7 @@ const payload = {
   date,
   reference: ref,
   heroText: first.length > 90 ? `${first.slice(0, 90)}…` : first,
-  passageTitle: label ? `${ref} (${label})` : ref,
+  passageTitle: titleIn || (label ? `${ref} (${label})` : ref),
   passage: picked,
   translation: 'gae',
   imageUrl: null,

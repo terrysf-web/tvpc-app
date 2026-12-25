@@ -16,6 +16,9 @@ on:
       sermon:
         description: '설교 제목'
         required: false
+      title:
+        description: '카드 제목을 그대로 정함 (비우면 "본문 (붙일 말)")'
+        required: false
       dry:
         description: '보기만 하기'
         type: boolean
@@ -36,5 +39,6 @@ jobs:
           REF: ${{ inputs.ref }}
           LABEL: ${{ inputs.label }}
           SERMON: ${{ inputs.sermon }}
+          TITLE: ${{ inputs.title }}
           DRY: ${{ inputs.dry && '1' || '0' }}
         run: node scripts/set-verse-passage.mjs
