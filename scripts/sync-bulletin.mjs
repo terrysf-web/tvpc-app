@@ -1639,11 +1639,43 @@ async function addFace(img, w, h, label) {
   halves.push({ buf: await encode(img), w, h, thumb, label });
 }
 
+/**
+ * 가로로 된 장을 반으로 갈라야 하는가.
+ *
+ * 접는 주보는 한 장에 두 면이 나란히 있고, 그 사이에 접히는 여백이 있다.
+ * 반면 가로로 디자인한 한 면짜리 주보는 가운데에도 글과 그림이 지나간다.
+ * 가운데 아주 좁은 띠에 먹이 얼마나 있는지 보면 둘을 가를 수 있다 —
+ * 여백이면 갈라도 되고, 내용이 지나가면 가르면 안 된다(한 면이 반 토막
+ * 난다).
+ */
+async function middleIsBlank(img, width, height) {
+  const band = Math.max(4, Math.round(width * 0.01));
+  const strip = await img
+    .clone()
+    .extract({ left: Math.round(width / 2 - band / 2), top: 0, width: band, height })
+    .greyscale()
+    .raw()
+    .toBuffer();
+  let ink = 0;
+  for (const v of strip) if (v < 235) ink++;
+  return { blank: ink / strip.length < 0.02, ratio: ink / strip.length };
+}
+
 for (const f of sheetFiles) {
   const img = sharp(readFileSync(join(dir, f)));
   const { width, height } = await img.metadata();
-  const wide = width > height * 1.15;
-  console.log(`  ${f}: ${width}×${height} ${wide ? '가로 — 반으로 가름' : '세로'}`);
+  const landscape = width > height * 1.15;
+  const mid = landscape ? await middleIsBlank(img, width, height) : { blank: false, ratio: 0 };
+  const wide = landscape && mid.blank;
+  console.log(
+    `  ${f}: ${width}×${height} ${
+      !landscape
+        ? '세로'
+        : mid.blank
+          ? `가로 · 가운데가 여백(먹 ${(mid.ratio * 100).toFixed(1)}%) — 접는 주보로 보고 반으로 가름`
+          : `가로 · 가운데로 내용이 지나감(먹 ${(mid.ratio * 100).toFixed(1)}%) — 한 면으로 둠`
+    }`,
+  );
   if (wide) {
     const half = Math.floor(width / 2);
     const sides = ['왼쪽', '오른쪽'];
