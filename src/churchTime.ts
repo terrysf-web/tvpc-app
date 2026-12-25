@@ -64,3 +64,45 @@ export function sundayPhase(now: Date = new Date()): SundayPhase {
   if (weekday === 2 && minutes < 1) return 'monday';
   return null;
 }
+
+/**
+ * 주일이 아닌 날의 특별예배 — 성탄절·송구영신처럼 교회가 따로 드리는 예배.
+ *
+ * 홈 화면의 큰 카드는 주일에만 떴다. 2026년 성탄절 연합예배는 금요일이라
+ * 카드가 안 떠서, 온라인으로 드리는 분들이 들어올 자리가 주보 탭 안쪽에만
+ * 있었다. 날짜를 적어 두면 그날 하루 홈 카드가 예배 안내로 바뀐다.
+ *
+ * 주일예배와 달리 시작 시각도 함께 본다 — 금요일 새벽부터 "지금 예배 중"이라고
+ * 할 수는 없다. 끝나는 시각이 지나면 다시보기로 넘어간다.
+ */
+export type SpecialService = {
+  /** 배지와 다시보기 단추에 쓰는 이름 */
+  name: string;
+  /** 자정부터의 분 */
+  start: number;
+  end: number;
+  /** 카드 가운데 큰 글씨 (줄바꿈 가능) */
+  heroLine: string;
+  /** 시간·장소 한 줄 */
+  times: string;
+};
+
+/** 날짜(교회 기준 YYYY-MM-DD) → 그날의 특별예배. 새 예배는 여기에 한 줄 추가. */
+const SPECIAL_SERVICES: Record<string, SpecialService> = {
+  '2026-12-25': {
+    name: '성탄절 연합예배',
+    start: 10 * 60,
+    end: 11 * 60 + 30,
+    heroLine: '빛이 이르렀습니다\n함께 예배드려요',
+    times: '성탄절 연합예배 · 오전 10:00 · 본당',
+  },
+};
+
+export type SpecialServiceNow = SpecialService & { over: boolean };
+
+/** 오늘이 특별예배 날이면 그 예배를, 아니면 null */
+export function specialService(now: Date = new Date()): SpecialServiceNow | null {
+  const s = SPECIAL_SERVICES[churchDate(now)];
+  if (!s) return null;
+  return { ...s, over: churchNow(now).minutes >= s.end };
+}

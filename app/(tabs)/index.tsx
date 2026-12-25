@@ -25,7 +25,7 @@ import { useClockTick, useEvents, useSermons, useTodayVerse } from '../../src/da
 import { useServices } from '../../src/data/services';
 import { yearlyPrayerSeason } from '../../src/data/prayerRequests';
 import { churchInfo } from '../../src/churchInfo';
-import { sundayPhase } from '../../src/churchTime';
+import { specialService, sundayPhase } from '../../src/churchTime';
 import {
   openLiveWorship,
   openWorshipReplay,
@@ -181,10 +181,16 @@ export default function HomeScreen() {
   // (화요일 새벽 12시 1분에 평일 화면으로 돌아간다)
   // 여행 중이어도 예배 안내는 교회 현지(태평양) 시각을 따른다.
   const phase = sundayPhase();
+  // 성탄절·송구영신처럼 주일이 아닌 날의 특별예배 — 그날은 홈 카드가 예배
+  // 안내로 바뀐다. 2026년 성탄절은 금요일이라 카드가 안 떠서, 온라인으로
+  // 드리는 분들이 들어올 자리가 주보 탭 안쪽에만 있었다.
+  const special = specialService();
   const isSunday = phase !== null;
   // 2부 예배는 주일 낮 12시 30분이면 끝난다 —
   // 그 뒤로는 생중계 대신 최신 설교 영상으로 이어준다.
-  const liveEnded = isSunday && phase !== 'live';
+  const liveEnded = special ? special.over : isSunday && phase !== 'live';
+  // 특별예배 날은 주일 카드와 같은 틀을 쓰되 글귀·시간·배지만 그 예배 것으로
+  const showService = isSunday || !!special;
   // 월요일은 예배로 나아가는 날이 아니라, 주일의 은혜가 남아 있는 날
   const isMonday = phase === 'monday';
   // 주일 당일이지만 2부 예배가 끝난 오후·저녁 — "예배로 나아가요"가 아니라
@@ -219,17 +225,20 @@ export default function HomeScreen() {
   // 이제 주보의 예배 안내 줄("추수감사주일연합예배")을 보고 고른다.
   // 어디에도 안 맞으면 평소처럼 관리자가 등록한 주일 배경을 쓴다.
   // 위에서부터 먼저 맞는 것을 쓴다. 새 특별예배 배경은 여기에 한 줄 추가.
-  const SPECIAL_SERVICE_BG: { test: RegExp; uri: string }[] = [
-    { test: /성탄|크리스마스|christmas/i, uri: '/hero-christmas.jpg' },
+  // dark=false 는 밝은 그림 — 흰 글씨 대신 진한 남색 글씨를 쓴다.
+  const SPECIAL_SERVICE_BG: { test: RegExp; uri: string; dark?: boolean }[] = [
+    { test: /성탄|크리스마스|christmas/i, uri: '/hero-christmas.jpg', dark: false },
     { test: /추수\s*감사/, uri: '/hero-thanksgiving.jpg' },
     { test: /야외|체육대회/, uri: '/hero-outdoor-2026.jpg' },
   ];
-  const specialBg = SPECIAL_SERVICE_BG.find((b) => b.test.test(latestServiceHeading ?? ''));
-  const sb = specialBg ? { uri: specialBg.uri, dark: true } : (sunday.bg ?? bg);
+  const specialBg = SPECIAL_SERVICE_BG.find((b) =>
+    b.test.test(special?.name ?? latestServiceHeading ?? ''),
+  );
+  const sb = specialBg ? { uri: specialBg.uri, dark: specialBg.dark ?? true } : (sunday.bg ?? bg);
   // 온라인 중계가 없는 예배 — 야외예배·체육대회는 본당이 아니라 중계를 안 한다.
   // 예전엔 "1부·2부로 안 나뉜 주"면 다 중계가 없다고 보고 버튼을 숨겼는데,
   // 추수감사절 연합예배처럼 본당에서 드리는 연합예배까지 같이 숨어 버렸다.
-  const noOnlineService = /야외|체육대회/.test(latestServiceHeading ?? '');
+  const noOnlineService = !special && /야외|체육대회/.test(latestServiceHeading ?? '');
   // 단일 예배 주는 히어로 큰 글씨도 "오늘은 주일입니다" 대신 오늘 예배가 실제로
   // 어떤 형태인지 안내한다 — 달력에 등록된 오늘 일정 제목("야외 예배 및
   // 체육대회")을 쓰고, 마침 등록된 일정이 없으면 주보 예배 안내 줄에서
@@ -365,7 +374,7 @@ export default function HomeScreen() {
       {/* 2. 히어로 — 주중엔 오늘의 말씀, 주일엔 주일예배 안내 */}
       <FadeInUp delay={40}>
         <View style={[styles.heroWrap, shadows.hero]}>
-          {isSunday ? (
+          {showService ? (
             // 주일예배 안내도 시간대별 배경을 쓴다 (아침 예배 시간엔 아침 그림)
             <PhotoSlot uri={sb.uri} tone="deep" style={styles.hero}>
               {/* 위·아래 그늘 — 밝은 사진에서도 배지·날짜·글씨가 묻히지 않게 */}
@@ -376,7 +385,9 @@ export default function HomeScreen() {
               />
               <View style={styles.heroTopRow}>
                 <View style={[styles.heroBadge, !sb.dark && styles.heroBadgeDark]}>
-                  <Text style={styles.heroBadgeText}>{isMonday ? '지난 주일' : '주일예배'}</Text>
+                  <Text style={styles.heroBadgeText}>
+                    {special ? special.name : isMonday ? '지난 주일' : '주일예배'}
+                  </Text>
                 </View>
                 <Text style={[styles.heroDate, !sb.dark && styles.heroDateDark]}>
                   {todayLabel()}
@@ -391,18 +402,24 @@ export default function HomeScreen() {
                       들어가는 말까지 두 줄로 내려가 가운데가 비어 보였다.
                       넘치는 말만 끊어 둔다(끊을 자리를 글자 수에 맡기면
                       "예배로 함께 / 나아가요"처럼 엉뚱한 데서 갈린다). */}
-                  {isMonday
-                    ? '주일의 은혜가 한 주간 이어지기를'
-                    : serviceOver
+                  {special
+                    ? special.over
                       ? '은혜로운 예배였기를 바랍니다'
-                      : (weekHeroVerse ?? '오늘은 주일입니다\n예배로 함께 나아가요')}
+                      : special.heroLine
+                    : isMonday
+                      ? '주일의 은혜가 한 주간 이어지기를'
+                      : serviceOver
+                        ? '은혜로운 예배였기를 바랍니다'
+                        : (weekHeroVerse ?? '오늘은 주일입니다\n예배로 함께 나아가요')}
                 </Text>
                 <Text style={[styles.sundayTimes, !sb.dark && styles.sundayTimesDark]}>
-                  {isMonday
-                    ? '어제 받은 말씀을 품고 한 주를 시작해요'
-                    : weekServiceHeading
-                      ? weekServiceHeading
-                      : `${sundayTimes} · 본당`}
+                  {special
+                    ? special.times
+                    : isMonday
+                      ? '어제 받은 말씀을 품고 한 주를 시작해요'
+                      : weekServiceHeading
+                        ? weekServiceHeading
+                        : `${sundayTimes} · 본당`}
                 </Text>
                 {/* 야외예배·체육대회는 온라인 중계가 없다 — 버튼 자체를 숨긴다. */}
                 {!noOnlineService && (
@@ -415,16 +432,23 @@ export default function HomeScreen() {
                       style={[styles.heroBtn, !sb.dark && styles.heroBtnDark]}
                       onPress={() => {
                         if (!liveEnded) return openLiveWorship();
+                        // 특별예배는 끝난 직후라 아직 설교 목록에 없다 —
+                        // 교회 유튜브로 바로 보낸다(방금 끝난 중계가 거기 남는다)
+                        if (special) return openLiveWorship();
                         if (latestSermon) return playSermon(latestSermon);
                         return openWorshipReplay();
                       }}
                     >
                       <Text style={[styles.heroBtnText, !sb.dark && styles.heroBtnTextDark]}>
-                        {liveEnded
-                          ? '▶ 주일 온라인예배 다시보기'
-                          : isSingleServiceWeek
-                            ? '▶ 온라인예배'
-                            : '▶ 2부 온라인예배'}
+                        {special
+                          ? special.over
+                            ? `▶ ${special.name} 다시보기`
+                            : '▶ 예배 참여하기'
+                          : liveEnded
+                            ? '▶ 주일 온라인예배 다시보기'
+                            : isSingleServiceWeek
+                              ? '▶ 온라인예배'
+                              : '▶ 2부 온라인예배'}
                       </Text>
                     </Pressable>
                   </View>
