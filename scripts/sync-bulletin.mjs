@@ -796,6 +796,14 @@ async function syncSundayReading() {
   // "성경봉독" 칸을 좌표로 더듬어 꺼냈다 — 게시판에는 라벨이 붙어 있다.
   const post = sundayByDate.get(date);
   if (!post?.scripture) {
+    // 주보 날짜가 주일이 아니면(성탄절·송구영신 같은 특별예배 주보) 주일예배
+    // 게시판에 글이 있을 리 없다. 2026-12-25 성탄 주보에서 "주일예배 게시판에
+    // 글이 없습니다" 알림이 돌릴 때마다 쌓였다 — 없는 것이 당연한 글이었다.
+    const isSunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+    if (!isSunday) {
+      console.log(`[말씀] ${date}은 주일이 아닙니다 — 주일예배 게시판은 보지 않습니다.`);
+      return;
+    }
     console.log(`[말씀] 주일예배 게시판에 ${date} 글이 아직 없습니다 — 주일 말씀을 건너뜁니다.`);
     // 주일 말씀은 이제 이 게시판에만 있다. 글이 안 올라오면 말씀 카드가
     // 비는데, 아무도 모르면 주일 아침에 교인이 먼저 발견하게 된다.
