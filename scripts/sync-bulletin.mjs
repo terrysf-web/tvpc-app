@@ -1605,25 +1605,40 @@ async function encode(img) {
 }
 
 /**
- * 두 면이 같은 그림인가.
+ * 같은 면이 두 번 올라가는 것을 막는다.
  *
- * 한 장에 같은 쪽을 두 번 찍은 주보가 있다(2026-12-25 성탄 주보가 그랬다).
- * 그런 장을 반으로 가르면 똑같은 면이 둘 나와, 두 쪽짜리 주보가 네 쪽으로
- * 보인다. 같은 PDF 내용을 같은 해상도로 그린 것이라 두 면은 거의 똑같이
- * 나오므로, 작게 줄여 견주면 확실히 가려낸다. 가로 폭이 홀수일 때 한 점씩
- * 어긋날 수 있어 아주 조금만 봐준다.
+ * 2026-12-25 성탄 주보가 두 쪽인데 앱에 네 쪽으로 올라갔다. 가로로 된 장을
+ * 반으로 가르는데, 같은 내용이 두 번 들어 있으면 똑같은 면이 거듭 나온다.
+ *
+ * 같은 PDF 내용을 같은 해상도로 그린 것이라 두 면은 거의 똑같이 나오므로,
+ * 작게 줄여 견주면 확실히 가려낸다. 가로 폭이 홀수일 때 한 점씩 어긋날 수
+ * 있어 아주 조금만 봐준다 — 서로 다른 면은 이 기준에 걸리지 않는다
+ * (같은 주보의 다른 면끼리 실측 8.2·8.4, 기준은 3).
  */
-async function looksSame(a, b) {
-  const tiny = (s) => s.clone().greyscale().resize(64, 88, { fit: 'fill' }).raw().toBuffer();
-  const [x, y] = await Promise.all([tiny(a), tiny(b)]);
+const thumbOf = (img) => img.clone().greyscale().resize(64, 88, { fit: 'fill' }).raw().toBuffer();
+const diffOf = (a, b) => {
   let sum = 0;
-  for (let i = 0; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
-  const diff = sum / x.length;
-  return { same: diff < 3, diff };
-}
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+};
 
 const halves = [];
 let hadTwin = false;
+
+async function addFace(img, w, h, label) {
+  const thumb = await thumbOf(img);
+  for (const prev of halves) {
+    const d = diffOf(thumb, prev.thumb);
+    console.log(`    ${label} ↔ ${prev.label}: 차이 ${d.toFixed(1)}`);
+    if (d < 3) {
+      hadTwin = true;
+      console.log(`    · ${label}은 ${prev.label}과 같은 면입니다 — 건너뜁니다`);
+      return;
+    }
+  }
+  halves.push({ buf: await encode(img), w, h, thumb, label });
+}
+
 for (const f of sheetFiles) {
   const img = sharp(readFileSync(join(dir, f)));
   const { width, height } = await img.metadata();
@@ -1631,25 +1646,19 @@ for (const f of sheetFiles) {
   console.log(`  ${f}: ${width}×${height} ${wide ? '가로 — 반으로 가름' : '세로'}`);
   if (wide) {
     const half = Math.floor(width / 2);
-    const parts = [];
-    for (const left of [0, width - half]) {
-      parts.push(sharp(await img.clone().extract({ left, top: 0, width: half, height }).toBuffer()));
-    }
-    const { same, diff } = await looksSame(parts[0], parts[1]);
-    if (same) {
-      hadTwin = true;
-      console.log(`    · 좌우가 같은 면입니다(차이 ${diff.toFixed(1)}) — 한 면만 씁니다`);
-      halves.push({ buf: await encode(parts[0]), w: half, h: height });
-    } else {
-      console.log(`    · 좌우가 다른 면입니다(차이 ${diff.toFixed(1)})`);
-      for (const part of parts) halves.push({ buf: await encode(part), w: half, h: height });
+    const sides = ['왼쪽', '오른쪽'];
+    for (const [k, left] of [0, width - half].entries()) {
+      const crop = sharp(await img.clone().extract({ left, top: 0, width: half, height }).toBuffer());
+      await addFace(crop, half, height, `${f} ${sides[k]}`);
     }
   } else {
-    halves.push({ buf: await encode(img), w: width, h: height });
+    await addFace(img, width, height, f);
   }
 }
+console.log(`[변환] 쓸 면 ${halves.length}개${hadTwin ? ' (같은 면을 걸러냈습니다)' : ''}`);
+
 // 접는 주보(가로 2장 = [4면|1면][2면|3면]) → 읽는 순서로 재배열.
-// 좌우가 같아 한 면씩만 남긴 주보는 접는 주보가 아니므로 순서를 건드리지 않는다.
+// 같은 면을 걸러낸 주보는 접는 주보가 아니므로 순서를 건드리지 않는다.
 const ordered =
   !hadTwin && sheetFiles.length === 2 && halves.length === 4
     ? [halves[1], halves[2], halves[3], halves[0]]
