@@ -1,0 +1,40 @@
+# 하루치 말씀 카드의 본문을 직접 갈아 끼운다 — 특별예배가 있는 날에 쓴다.
+name: Set verse passage (one-off)
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '날짜 (YYYY-MM-DD)'
+        required: true
+      ref:
+        description: '본문 (예: 이사야 60:1-3)'
+        required: true
+      label:
+        description: '제목에 붙일 말 (예: 성탄절 연합예배)'
+        required: false
+      sermon:
+        description: '설교 제목'
+        required: false
+      dry:
+        description: '보기만 하기'
+        type: boolean
+        default: false
+
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save firebase-admin
+      - env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DATE: ${{ inputs.date }}
+          REF: ${{ inputs.ref }}
+          LABEL: ${{ inputs.label }}
+          SERMON: ${{ inputs.sermon }}
+          DRY: ${{ inputs.dry && '1' || '0' }}
+        run: node scripts/set-verse-passage.mjs
