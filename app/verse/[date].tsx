@@ -14,7 +14,11 @@ import {
 } from 'react-native';
 import { OverlayHeader } from '../../src/components/OverlayHeader';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
-import { FillInCard, ShareQuestionsCard } from '../../src/components/SermonNoteCards';
+import {
+  FillInCard,
+  SermonTitleBar,
+  ShareQuestionsCard,
+} from '../../src/components/SermonNoteCards';
 import { hasVerseNote, VerseNoteCard } from '../../src/components/VerseNoteCard';
 import { scriptureRefEn } from '../../src/data/bibleEn';
 import {
@@ -246,12 +250,16 @@ export default function VerseByDateScreen() {
               한글 그대로 보여준다(제목만 영어로). */}
           {tab === 'note' && (
             <>
+              <SermonTitleBar
+                title={verse.sermonTitle}
+                label={isEn ? 'Sermon' : '설교 제목'}
+              />
               {noteLines.length > 0 && (
                 <>
                   <Text style={styles.sectionTitle}>
                     {isEn ? 'Fill in the Blank' : '괄호 채우기'}
                   </Text>
-                  <FillInCard date={verse.date} lines={noteLines} sermonTitle={verse.sermonTitle} />
+                  <FillInCard date={verse.date} lines={noteLines} />
                 </>
               )}
 

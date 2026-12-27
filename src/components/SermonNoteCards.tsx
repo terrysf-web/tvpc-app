@@ -2,7 +2,7 @@ import PenLine from 'lucide-react-native/dist/esm/icons/pen-line.mjs';
 import X from 'lucide-react-native/dist/esm/icons/x.mjs';
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, font, shadows } from '../theme';
+import { colors, font, radius, shadows } from '../theme';
 
 export interface SermonNoteHandle {
   /** 형광펜으로 표시한 구절을 메모 맨 끝에 이어붙인다 */
@@ -10,6 +10,28 @@ export interface SermonNoteHandle {
   /** 형광펜을 해제한 구절의 인용 블록을 메모에서 지운다 (본문에 적은 메모는 그대로 둔다) */
   removeQuoteByReference(reference: string): void;
 }
+
+/**
+ * 설교 제목 — 메모 탭 맨 위에 그날 설교가 무엇인지 한 줄로 밝힌다.
+ *
+ * 빈칸만 늘어서 있으면 무슨 설교의 빈칸인지 알 수 없다. 카드 안에 묻지
+ * 않고 따로 세워, 탭을 열면 제목이 먼저 눈에 들어오게 한다.
+ */
+export const SermonTitleBar = React.memo(function SermonTitleBar({
+  title,
+  label = '설교 제목',
+}: {
+  title?: string | null;
+  label?: string;
+}) {
+  if (!title) return null;
+  return (
+    <View style={[styles.sermonBar, shadows.card]}>
+      <Text style={styles.sermonBarLabel}>{label}</Text>
+      <Text style={styles.sermonBarText}>{title}</Text>
+    </View>
+  );
+});
 
 /**
  * 괄호 채우기 — 주보 설교 노트의 빈칸 문장을 그대로 깔아주고,
@@ -157,10 +179,7 @@ export const FillInCard = React.memo(function FillInCard({
         <View style={styles.noteChip}>
           <PenLine size={16} color={colors.primary} strokeWidth={2} />
         </View>
-        <View style={styles.noteTitleWrap}>
-          <Text style={styles.noteTitle}>괄호 채우기</Text>
-          {sermonTitle ? <Text style={styles.noteSermon}>{sermonTitle}</Text> : null}
-        </View>
+        <Text style={styles.noteTitle}>괄호 채우기</Text>
       </View>
       {lines.map((line, li) => {
         const parts = line.split('(____)');
@@ -706,9 +725,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noteTitleWrap: { flex: 1 },
-  noteTitle: { fontFamily: font.extraBold, fontSize: 14.5, color: colors.title },
-  noteSermon: { fontFamily: font.bold, fontSize: 13, color: colors.primary, marginTop: 2 },
+  noteTitle: { flex: 1, fontFamily: font.extraBold, fontSize: 14.5, color: colors.title },
+  sermonBar: {
+    backgroundColor: colors.card,
+    borderRadius: radius.cardSm,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 3,
+  },
+  sermonBarLabel: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted },
+  sermonBarText: { fontFamily: font.extraBold, fontSize: 16, color: colors.title, lineHeight: 23 },
   noteSaved: { fontFamily: font.medium, fontSize: 11.5, color: colors.tagGreenText },
   noteInput: {
     paddingHorizontal: 14,

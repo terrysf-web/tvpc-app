@@ -9,6 +9,7 @@ import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
 import {
   FillInCard,
+  SermonTitleBar,
   SermonNoteCard,
   ShareQuestionsCard,
   type SermonNoteHandle,
@@ -277,17 +278,14 @@ export default function WordScreen() {
         {/* 메모 탭 — 이번 주 주보의 괄호 채우기·설교 메모. 탭을 오가도 상태가
             유지되게 숨김(display:none)으로만 감춘다 */}
         <View style={{ display: tab === 'note' ? 'flex' : 'none', gap: 14 }}>
+          {isBulletinDay && <SermonTitleBar title={verse.sermonTitle} />}
           <Text style={styles.hlHint}>
             {isBulletinDay
               ? '괄호 채우기·설교 메모·나눔 질문을 적을 수 있어요. 답은 이 전화기에만 저장됩니다.'
               : '오늘 본문에 대한 메모를 적을 수 있어요. 답은 이 전화기에만 저장됩니다.'}
           </Text>
           {isBulletinDay && noteLines.length > 0 && (
-            <FillInCard
-              date={latestBulletinDate!}
-              lines={noteLines}
-              sermonTitle={verse.sermonTitle}
-            />
+            <FillInCard date={latestBulletinDate!} lines={noteLines} />
           )}
           <SermonNoteCard
             ref={sermonNoteRef}
