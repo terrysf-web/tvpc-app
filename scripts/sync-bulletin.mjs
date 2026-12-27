@@ -1966,23 +1966,40 @@ function extractShareQuestions(faces) {
 }
 
 /**
+ * 주보 한 줄을 칸으로 쪼갠다 — pdftohtml 이 칸 사이를 ¶ 로 남긴다.
+ * "¶ 설교 ¶ 당연하지 않았던 하나님의 은혜 ¶ 허성영 목사" → 세 칸
+ */
+function cells(line) {
+  return String(line)
+    .split(/[¶|]/)
+    .map((t) => t.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+/** 칸들 중 label 칸 바로 뒤의 값을 돌려준다 */
+function cellAfter(lines, i, labelRe) {
+  const cs = cells(lines[i]);
+  const at = cs.findIndex((c) => labelRe.test(c));
+  if (at < 0) return '';
+  if (cs[at + 1]) return cs[at + 1];
+  // 라벨만 한 칸에 있고 값은 다음 줄에 있는 주보도 있다
+  const next = cells(lines[i + 1] ?? '');
+  return next[0] ?? '';
+}
+
+/**
  * 주보에서 주일 성경봉독을 찾는다 — 게시판 글이 아직 없을 때만 쓴다.
  *
  * 예배 순서표에 "성경봉독  사무엘상 7:3-12"처럼 적혀 있다. 칸을 좌표로
- * 맞히는 것이 아니라 "성경봉독"이라는 말을 찾고 그 뒤(또는 다음 줄)를
+ * 맞히는 것이 아니라 "성경봉독"이라는 말이 든 칸을 찾고 그 다음 칸을
  * 읽는다. 걷어낸 표 읽기보다 덜 깨진다.
  */
 function extractSundayScripture(faces) {
-  const isRef = (t) => /[가-힣]{2,}\s*\d+\s*[:：]\s*\d+/.test(t);
+  const isRef = /[가-힣]{2,}\s*\d+\s*[:：]\s*\d+/;
   for (const lines of faces) {
     for (let i = 0; i < lines.length; i++) {
-      const s = lines[i].replace(/\s+/g, ' ').trim();
-      const m = s.match(/^성경\s*봉독\s+(.{2,40})$/);
-      if (m && isRef(m[1])) return m[1].trim();
-      if (/^성경\s*봉독$/.test(s)) {
-        const next = (lines[i + 1] ?? '').replace(/\s+/g, ' ').trim();
-        if (isRef(next)) return next.slice(0, 40);
-      }
+      const v = cellAfter(lines, i, /^성경\s*봉독$/);
+      if (v && isRef.test(v)) return v.slice(0, 40);
     }
   }
   return '';
@@ -1990,19 +2007,14 @@ function extractSundayScripture(faces) {
 
 /**
  * 주보에서 설교 제목을 찾는다 — 게시판 글에 없을 때만 쓴다.
- * "설교  당연하지 않았던 하나님의 은혜" 꼴. 2면의 "설교 메모"와는 다르다.
+ * "설교 ¶ 당연하지 않았던 하나님의 은혜" 꼴. 2면의 "설교 메모"와는 다르다.
  */
 function extractSermonTitle(faces) {
-  const bad = /메모|노트|봉독|찬양|찬송|기도|광고|축도|헌금/;
+  const bad = /메모|노트|봉독|찬양|찬송|기도|광고|축도|헌금|목사$|전도사$|선교사$/;
   for (const lines of faces) {
     for (let i = 0; i < lines.length; i++) {
-      const s = lines[i].replace(/\s+/g, ' ').trim();
-      const m = s.match(/^설교\s+(.{3,40})$/);
-      if (m && !bad.test(m[1])) return m[1].trim();
-      if (/^설교$/.test(s)) {
-        const next = (lines[i + 1] ?? '').replace(/\s+/g, ' ').trim();
-        if (next.length >= 3 && next.length <= 40 && !bad.test(next)) return next;
-      }
+      const v = cellAfter(lines, i, /^설교$/);
+      if (v && v.length >= 3 && v.length <= 40 && !bad.test(v)) return v;
     }
   }
   return '';
