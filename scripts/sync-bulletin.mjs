@@ -828,6 +828,16 @@ async function syncSundayReading() {
     }
   }
   console.log(`[말씀] ${from}: 성경구절 "${scripture}"`);
+  if (process.env.DEBUG_FALLBACK) {
+    // 게시판이 멀쩡한 날에도, 글이 늦었다면 주보에서 무엇을 읽었을지 보여준다.
+    try {
+      const f = buildFaces();
+      console.log(`[예비] 주보에서 읽었다면 — 성경봉독 "${extractSundayScripture(f)}"`);
+      console.log(`[예비] 주보에서 읽었다면 — 설교 제목 "${extractSermonTitle(f)}"`);
+    } catch (e) {
+      console.log(`[예비] 주보를 읽지 못했습니다: ${e.message}`);
+    }
+  }
   if (post.postTitle)
     console.log(`[말씀] 글 제목 "${post.postTitle}" → 설교 제목 "${post.sermonTitle ?? ''}"`);
   const hay = scripture;

@@ -59,6 +59,10 @@ on:
         required: false
         type: boolean
         default: false
+      debug_fallback:
+        required: false
+        type: boolean
+        default: false
       rebuild:
         required: false
         type: boolean
@@ -95,6 +99,11 @@ on:
         default: false
       debug_notices:
         description: '교회 소식 칸을 읽어들인 줄을 그대로 기록에 남김(소식이 비어 보일 때).'
+        required: false
+        type: boolean
+        default: false
+      debug_fallback:
+        description: '게시판 글이 없을 때 주보에서 성경봉독·설교 제목을 제대로 읽어내는지 미리 확인.'
         required: false
         type: boolean
         default: false
@@ -148,6 +157,7 @@ jobs:
           DEBUG_ORDER: ${{ inputs.debug_order && '1' || '' }}
           DEBUG_OFFERING: ${{ inputs.debug_offering && '1' || '' }}
           DEBUG_NOTICES: ${{ inputs.debug_notices && '1' || '' }}
+          DEBUG_FALLBACK: ${{ inputs.debug_fallback && '1' || '' }}
           REBUILD: ${{ inputs.rebuild && '1' || '' }}
           DEBUG_PDF_INFO: ${{ inputs.debug_pdf_info && '1' || '' }}
           DEBUG_ATTACH: ${{ inputs.debug_attach && '1' || '' }}
