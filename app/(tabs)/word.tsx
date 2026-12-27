@@ -4,6 +4,7 @@ import Bookmark from 'lucide-react-native/dist/esm/icons/bookmark.mjs';
 import List from 'lucide-react-native/dist/esm/icons/list.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
@@ -97,6 +98,9 @@ export default function WordScreen() {
     setHls(getHighlights(verse.date));
   }, [verse.date]);
   const sermonNoteRef = useRef<SermonNoteHandle>(null);
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   const verseRefLabel = (v: number) =>
     /장$/.test(verse.reference) ? verse.reference.replace(/장$/, `:${v}`) : `${verse.reference} ${v}절`;
   const onToggleHl = (p: { verse: number; text: string }) => {
@@ -244,7 +248,13 @@ export default function WordScreen() {
       <SegmentTabs tabs={tabs} active={tab} onChange={setTab} />
 
       {/* 본문 */}
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+      <View style={styles.bodyWrap}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          {...scroll.props}
+        >
         {/* 그날 설교 — 본문·묵상을 읽으면서 함께 들을 수 있게 본문 바로 위에
             둔다(재생기는 화면을 벗어나지 않는다). 목사님이 올리신 날만 나온다. */}
         {!!verse.sermonAudioUrl && (
@@ -300,8 +310,15 @@ export default function WordScreen() {
               visible={tab === 'note'}
             />
           )}
-        </View>
-      </ScrollView>
+          </View>
+          <ListEnd />
+        </ScrollView>
+        {/* 아래에 더 있다는 표시 — 끝에 닿으면 스르르 사라진다 */}
+        <MoreBelow
+          visible={scroll.more}
+          onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+        />
+      </View>
 
       {/* 하단 액션 바 */}
       <View style={[styles.actionBar, { paddingBottom: 10 }]}>
@@ -452,6 +469,7 @@ const styles = StyleSheet.create({
   },
 
   body: { flex: 1 },
+  bodyWrap: { flex: 1 },
   bodyContent: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28 },
   verseRow: {
     flexDirection: 'row',
