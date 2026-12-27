@@ -1763,21 +1763,43 @@ async function addFace(img, w, h, label, text = '') {
  *
  * 접는 주보는 한 장에 두 면이 나란히 있고, 그 사이에 접히는 여백이 있다.
  * 반면 가로로 디자인한 한 면짜리 주보는 가운데에도 글과 그림이 지나간다.
- * 가운데 아주 좁은 띠에 먹이 얼마나 있는지 보면 둘을 가를 수 있다 —
- * 여백이면 갈라도 되고, 내용이 지나가면 가르면 안 된다(한 면이 반 토막
- * 난다).
+ *
+ * 예전에는 가운데 띠가 "흰가"를 봤다. 2026-12-27 주보는 바탕이 연한
+ * 미색이라 먹 100%로 읽혀 가르지 못했고, 한 장에 두 면이 작게 들어갔다.
+ * 그래서 밝기가 아니라 "고른가"를 본다 — 접히는 자리는 바탕색 하나로
+ * 고르고, 내용이 지나가면 들쭉날쭉하다. 양옆 1/4·3/4 자리와 견주어,
+ * 가운데만 유독 고를 때에만 가른다.
  */
 async function middleIsBlank(img, width, height) {
-  const band = Math.max(4, Math.round(width * 0.01));
-  const strip = await img
-    .clone()
-    .extract({ left: Math.round(width / 2 - band / 2), top: 0, width: band, height })
-    .greyscale()
-    .raw()
-    .toBuffer();
-  let ink = 0;
-  for (const v of strip) if (v < 235) ink++;
-  return { blank: ink / strip.length < 0.02, ratio: ink / strip.length };
+  const band = Math.max(6, Math.round(width * 0.012));
+  const devAt = async (cx) => {
+    const strip = await img
+      .clone()
+      .extract({ left: Math.round(cx - band / 2), top: 0, width: band, height })
+      .greyscale()
+      .raw()
+      .toBuffer();
+    const hist = new Array(256).fill(0);
+    for (const v of strip) hist[v] += 1;
+    let seen = 0;
+    let med = 0;
+    for (let v = 0; v < 256; v++) {
+      seen += hist[v];
+      if (seen >= strip.length / 2) {
+        med = v;
+        break;
+      }
+    }
+    let off = 0;
+    for (const v of strip) if (Math.abs(v - med) > 12) off += 1;
+    return off / strip.length;
+  };
+  const mid = await devAt(width / 2);
+  const l = await devAt(width * 0.25);
+  const r = await devAt(width * 0.75);
+  // 가운데가 거의 고르고, 양옆보다 확실히 고를 때만 접는 자리로 본다
+  const blank = mid < 0.01 && mid < Math.min(l, r) * 0.3;
+  return { blank, ratio: mid, sides: Math.min(l, r) };
 }
 
 for (const f of sheetFiles) {
@@ -1791,8 +1813,8 @@ for (const f of sheetFiles) {
       !landscape
         ? '세로'
         : mid.blank
-          ? `가로 · 가운데가 여백(먹 ${(mid.ratio * 100).toFixed(1)}%) — 접는 주보로 보고 반으로 가름`
-          : `가로 · 가운데로 내용이 지나감(먹 ${(mid.ratio * 100).toFixed(1)}%) — 한 면으로 둠`
+          ? `가로 · 가운데가 고름(얼룩 ${(mid.ratio * 100).toFixed(2)}% · 양옆 ${(mid.sides * 100).toFixed(2)}%) — 접는 주보로 보고 반으로 가름`
+          : `가로 · 가운데에 내용이 있음(얼룩 ${(mid.ratio * 100).toFixed(2)}% · 양옆 ${(mid.sides * 100).toFixed(2)}%) — 한 면으로 둠`
     }`,
   );
   if (wide) {
