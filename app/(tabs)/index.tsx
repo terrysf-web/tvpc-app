@@ -1,6 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import Bell from 'lucide-react-native/dist/esm/icons/bell.mjs';
+import ChevronRight from 'lucide-react-native/dist/esm/icons/chevron-right.mjs';
+import Mic from 'lucide-react-native/dist/esm/icons/mic.mjs';
 import BookOpen from 'lucide-react-native/dist/esm/icons/book-open.mjs';
 import CircleQuestionMark from 'lucide-react-native/dist/esm/icons/circle-question-mark.mjs';
 import FileText from 'lucide-react-native/dist/esm/icons/file-text.mjs';
@@ -33,12 +35,13 @@ import {
   playSermonAudio,
   sermonThumb,
 } from '../../src/links';
-import { colors, font, scrim, shadows, textShadow } from '../../src/theme';
+import { colors, font, radius, scrim, shadows, textShadow } from '../../src/theme';
 import { useSundayBg, useVerseBg } from '../../src/verseBg';
 import { mmss, useInlineAudio } from '../../src/inlineAudio';
 import { NewDot } from '../../src/components/NewDot';
 import { useUnread } from '../../src/unread';
 import { setAppReady } from '../../src/appBoot';
+import { useAdminAuth } from '../../src/data/admin';
 import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 /**
@@ -96,6 +99,8 @@ export default function HomeScreen() {
   // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
   const scrollRef = React.useRef<ScrollView>(null);
   const scroll = useScrollMore();
+  // 설교 녹음 단추는 목회자에게만 보인다
+  const { role } = useAdminAuth();
   // 시간이 흐르면(오후 → 저녁) 인사말·배경이 저절로 바뀌도록 1분마다 갱신
   useClockTick();
   const { verse } = useTodayVerse();
@@ -377,6 +382,28 @@ export default function HomeScreen() {
           </View>
         </View>
       </FadeInUp>
+
+      {/* 1-1. 목회자 — 설교 녹음. 예배 직전에 메뉴를 더듬지 않도록 홈 맨 위에
+           둔다. 누르면 녹음 화면이 열리면서 바로 녹음이 걸린다. */}
+      {role === 'pastor' && (
+        <FadeInUp delay={20}>
+          <Pressable
+            style={[styles.recRow, shadows.card]}
+            onPress={() => router.push('/admin?tab=sermonRec&start=1')}
+            accessibilityRole="button"
+            accessibilityLabel="설교 녹음 시작"
+          >
+            <View style={styles.recDotWrap}>
+              <Mic size={18} color="#FFFFFF" strokeWidth={2.2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.recRowTitle}>설교 녹음</Text>
+              <Text style={styles.recRowSub}>누르면 바로 녹음이 시작됩니다</Text>
+            </View>
+            <ChevronRight size={18} color={colors.muted} strokeWidth={2} />
+          </Pressable>
+        </FadeInUp>
+      )}
 
       {/* 2. 히어로 — 주중엔 오늘의 말씀, 주일엔 주일예배 안내 */}
       <FadeInUp delay={40}>
@@ -762,6 +789,26 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screenWrap: { flex: 1, backgroundColor: colors.screenBg },
+  recRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.card,
+    borderRadius: radius.cardSm,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  recDotWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#C2410C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recRowTitle: { fontFamily: font.extraBold, fontSize: 15, color: colors.title },
+  recRowSub: { fontFamily: font.medium, fontSize: 12, color: colors.muted, marginTop: 1 },
   screen: { flex: 1, backgroundColor: colors.screenBg },
   content: { paddingHorizontal: 20, paddingBottom: 24 },
 

@@ -173,7 +173,11 @@ export default function AdminScreen() {
   const insets = useSafeAreaInsets();
   const { email, isAdmin, role, checking, signOut } = useAdminAuth();
   // 더보기의 "가입 승인" 카드처럼 특정 탭을 지정해 들어오는 경우
-  const { tab: wantTab } = useLocalSearchParams<{ tab?: string }>();
+  // 홈의 "설교 녹음" 단추로 들어오면 start=1 — 화면이 열리자마자 녹음을 건다.
+  const { tab: wantTab, start: wantStart } = useLocalSearchParams<{
+    tab?: string;
+    start?: string;
+  }>();
   const [tab, setTab] = useState<AdminTab>((wantTab as AdminTab) ?? 'verse');
   const visibleTabs = TABS.filter((t) => {
     if (t.key === 'errors') return email === OWNER_EMAIL;
@@ -322,6 +326,27 @@ export default function AdminScreen() {
       /* 저장 못 해도 다음에 한 번 더 물을 뿐이다 */
     }
   };
+  // 홈에서 "설교 녹음"을 눌러 들어온 경우 — 화면이 열리면 바로 녹음을 건다.
+  // 한 주 안에 방해금지·자동 잠금을 확인하셨으면 묻지 않고 곧장 시작하고,
+  // 확인한 지 오래됐으면 평소처럼 한 번 짚고 간다. 한 번만 걸리게 막는다.
+  const autoStarted = React.useRef(false);
+  useEffect(() => {
+    if (autoStarted.current) return;
+    if (wantStart !== '1' || tab !== 'sermonRec') return;
+    if (!isAdmin || rec.recording || rec.blob) return;
+    autoStarted.current = true;
+    setAskStop(false);
+    setShortOk(false);
+    if (dndAckFresh()) {
+      rec.start();
+      return;
+    }
+    setOkDnd(false);
+    setOkAwake(false);
+    setAskStart(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantStart, tab, isAdmin, rec.recording, rec.blob]);
+
   const [showUrlForm, setShowUrlForm] = useState(false);
 
   // 소식 폼
