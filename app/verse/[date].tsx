@@ -63,11 +63,11 @@ export default function VerseByDateScreen() {
   const tabs: { key: VerseTab; label: string }[] = isEn
     ? [
         { key: 'text', label: 'Passage' },
-        { key: 'note', label: 'Notes' },
+        { key: 'note', label: 'Sermon Notes' },
       ]
     : [
         { key: 'text', label: '본문' },
-        { key: 'note', label: '메모' },
+        { key: 'note', label: '설교 메모' },
       ];
   // 이 화면은 항상 "그 날짜 하나"만 다룬다 — 오늘이 며칠이든 상관없이, 주일
   // 주보의 성경봉독이면 그 주보의 괄호 채우기·나눔 질문을 그대로 함께 보여준다.

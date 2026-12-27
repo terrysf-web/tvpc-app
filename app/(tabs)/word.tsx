@@ -38,7 +38,7 @@ type WordTab = 'text' | 'note';
 // 칸이 많으면 어느 칸에 무엇이 있었는지 헷갈린다.
 const TABS: { key: WordTab; label: string }[] = [
   { key: 'text', label: '본문' },
-  { key: 'note', label: '메모' },
+  { key: 'note', label: '설교 메모' },
 ];
 
 /** 글씨크기 3단계 */
