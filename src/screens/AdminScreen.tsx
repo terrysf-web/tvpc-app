@@ -957,14 +957,15 @@ export default function AdminScreen() {
     );
   }
 
-  // 관리자 화면
+  // 관리자 화면 — 목회자와 관리자는 할 수 있는 일이 다르다. 머리글도
+  // 그 사람의 자리로 적는다(목회자에게 '관리자'라고 적혀 있었다).
   return (
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <OverlayHeader
-        title="관리자"
+        title={role === 'pastor' ? '목회자' : '관리자'}
         right={
           <Pressable onPress={signOut} hitSlop={8}>
             <LogOut size={20} color={colors.muted} strokeWidth={1.9} />
