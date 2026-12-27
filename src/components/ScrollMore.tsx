@@ -104,7 +104,7 @@ export const MoreBelow = React.memo(function MoreBelow({
 });
 
 /** 맨 아래 — 더 없다는 표시. 스크롤 내용의 마지막에 둔다. */
-export const ListEnd = React.memo(function ListEnd({ label = '여기까지입니다' }: { label?: string }) {
+export const ListEnd = React.memo(function ListEnd({ label = '마지막입니다' }: { label?: string }) {
   return (
     <View style={styles.endRow}>
       <View style={styles.endLine} />

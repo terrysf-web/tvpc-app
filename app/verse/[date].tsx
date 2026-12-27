@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Bookmark from 'lucide-react-native/dist/esm/icons/bookmark.mjs';
 import { doc, getDoc } from 'firebase/firestore';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { OverlayHeader } from '../../src/components/OverlayHeader';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 import {
   FillInCard,
   SermonTitleBar,
@@ -53,6 +54,9 @@ type VerseTab = 'text' | 'note';
 export default function VerseByDateScreen() {
   const { date, lang } = useLocalSearchParams<{ date: string; lang?: string }>();
   const router = useRouter();
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   const [verse, setVerse] = useState<VerseDoc | null>(null);
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -196,7 +200,7 @@ export default function VerseByDateScreen() {
         </View>
       )}
       {verse && (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} {...scroll.props}>
           <View style={[styles.headCard, shadows.card]}>
             <Text style={styles.headTitle}>
               {isEn ? scriptureRefEn(verse.reference) : verse.passageTitle}
@@ -282,8 +286,13 @@ export default function VerseByDateScreen() {
               )}
             </>
           )}
+          <ListEnd />
         </ScrollView>
       )}
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
     </View>
   );
 }

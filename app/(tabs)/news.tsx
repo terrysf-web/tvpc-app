@@ -1,7 +1,7 @@
 import CalendarDays from 'lucide-react-native/dist/esm/icons/calendar-days.mjs';
 import FileText from 'lucide-react-native/dist/esm/icons/file-text.mjs';
 import Megaphone from 'lucide-react-native/dist/esm/icons/megaphone.mjs';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhotoSlot } from '../../src/components/PhotoSlot';
@@ -13,6 +13,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { openExternal } from '../../src/links';
 import { colors, font, shadows } from '../../src/theme';
 import { useUnread, type UnreadKey } from '../../src/unread';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 type NewsTab = 'notice' | 'event' | 'schedule';
 
@@ -59,6 +60,9 @@ export default function NewsScreen() {
   // 정사각형으로 잘라내지 않고 올린 사진의 넓이 그대로 보여준다
   const bannerRatio = useAspectRatio(banner);
   const [tab, setTab] = useState<NewsTab>('notice');
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   // 새로 올라온 탭에 빨간 점 — 그 탭을 열면 사라진다
   const { isNew, markSeen } = useUnread();
   // 이 화면을 보고 있을 때만 "봤다"고 적는다
@@ -95,7 +99,12 @@ export default function NewsScreen() {
       </View>
       <SegmentTabs tabs={tabs} active={tab} onChange={setTab} />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        {...scroll.props}
+      >
         {tab === 'schedule' ? (
           schedule.length === 0 ? (
             <Text style={styles.empty}>다가오는 일정이 아직 없습니다.</Text>
@@ -192,7 +201,12 @@ export default function NewsScreen() {
             })}
           </>
         )}
+        <ListEnd />
       </ScrollView>
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
     </View>
   );
 }

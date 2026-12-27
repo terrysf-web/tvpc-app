@@ -33,6 +33,7 @@ import { canAddToHome, deviceKind, isStandalone, openInstallGuide } from '../../
 import { openExternal } from '../../src/links';
 import { NOTIFICATION_TOPICS, usePushNotifications } from '../../src/push';
 import { colors, font, shadows } from '../../src/theme';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 const MENU = [
   { key: 'about', label: '교회 소개', icon: Building2 },
@@ -50,6 +51,9 @@ const MENU = [
 export default function MoreScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = React.useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   const push = usePushNotifications();
   // 긴급 공지·기도요청함 바로가기 — 역할에 맞는 기기에만 보인다
   const { isAdmin, role } = useAdminAuth();
@@ -113,10 +117,13 @@ export default function MoreScreen() {
   };
 
   return (
+    <View style={styles.screen}>
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 20) + 16 }]}
       showsVerticalScrollIndicator={false}
+      {...scroll.props}
     >
       <Text style={styles.screenTitle}>더보기</Text>
 
@@ -316,7 +323,13 @@ export default function MoreScreen() {
       <Pressable style={styles.adminLink} onPress={() => router.push('/admin')} hitSlop={8}>
         <Text style={styles.adminLinkText}>교역자 · 관리자</Text>
       </Pressable>
+      <ListEnd />
     </ScrollView>
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
+    </View>
   );
 }
 

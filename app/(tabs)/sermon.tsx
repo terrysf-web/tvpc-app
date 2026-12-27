@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Play from 'lucide-react-native/dist/esm/icons/play.mjs';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhotoSlot } from '../../src/components/PhotoSlot';
@@ -13,6 +13,7 @@ import { playSermon, sermonThumb } from '../../src/links';
 import { colors, font, scrim, shadows, textShadow } from '../../src/theme';
 import type { SermonDoc } from '../../src/types';
 import { useUnread, type UnreadKey } from '../../src/unread';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 type SermonTab = 'recent' | 'topic' | 'dawn' | 'podcast';
 
@@ -48,6 +49,9 @@ export default function SermonScreen() {
   const router = useRouter();
   const { sermons: all } = useSermons();
   const [tab, setTab] = useState<SermonTab>('recent');
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   // 새로 올라온 탭에 빨간 점 — 그 탭을 열면 사라진다
   const { isNew, markSeen } = useUnread();
   // 이 화면을 보고 있을 때만 "봤다"고 적는다(아래 말씀 화면 주석 참고)
@@ -127,7 +131,12 @@ export default function SermonScreen() {
       </View>
       <SegmentTabs tabs={tabs} active={tab} onChange={setTab} />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        {...scroll.props}
+      >
         {tab === 'recent' && featured && (
           <Pressable
             style={[styles.featuredWrap, shadows.imageCard]}
@@ -186,7 +195,12 @@ export default function SermonScreen() {
         {tab === 'podcast' && podcasts.length === 0 && (
           <Text style={styles.empty}>등록된 말씀 팟캐스트가 아직 없습니다.</Text>
         )}
+        <ListEnd />
       </ScrollView>
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
     </View>
   );
 }

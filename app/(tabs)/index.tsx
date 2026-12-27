@@ -39,6 +39,7 @@ import { mmss, useInlineAudio } from '../../src/inlineAudio';
 import { NewDot } from '../../src/components/NewDot';
 import { useUnread } from '../../src/unread';
 import { setAppReady } from '../../src/appBoot';
+import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 /**
  * 유튜브 섬네일(hqdefault)은 480×360, 곧 16:9 영상 위아래에 검은 띠를 덧댄
@@ -92,6 +93,9 @@ export default function HomeScreen() {
   // 연말 기도제목 철인지 — 12월·1월에만 카드를 띄운다
   const yearlySeason = yearlyPrayerSeason();
   const insets = useSafeAreaInsets();
+  // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
+  const scrollRef = React.useRef<ScrollView>(null);
+  const scroll = useScrollMore();
   // 시간이 흐르면(오후 → 저녁) 인사말·배경이 저절로 바뀌도록 1분마다 갱신
   useClockTick();
   const { verse } = useTodayVerse();
@@ -315,13 +319,16 @@ export default function HomeScreen() {
   ];
 
   return (
+    <View style={styles.screenWrap}>
     <ScrollView
+      ref={scrollRef}
       style={styles.screen}
       contentContainerStyle={[
         styles.content,
         { paddingTop: Math.max(insets.top, 28) + 2 },
       ]}
       showsVerticalScrollIndicator={false}
+      {...scroll.props}
     >
       {/* 1. 인사 헤더 */}
       <FadeInUp>
@@ -743,11 +750,18 @@ export default function HomeScreen() {
           </Pressable>
         </FadeInUp>
       )}
+      <ListEnd />
     </ScrollView>
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screenWrap: { flex: 1, backgroundColor: colors.screenBg },
   screen: { flex: 1, backgroundColor: colors.screenBg },
   content: { paddingHorizontal: 20, paddingBottom: 24 },
 
