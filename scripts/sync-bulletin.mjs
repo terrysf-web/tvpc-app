@@ -795,8 +795,10 @@ function resolveBookName(raw, findBook) {
 async function syncSundayReading() {
   // 주일예배 게시판에서 그 주일 글을 찾는다. 예전에는 주보 PDF의
   // "성경봉독" 칸을 좌표로 더듬어 꺼냈다 — 게시판에는 라벨이 붙어 있다.
-  const post = sundayByDate.get(date);
-  if (!post?.scripture) {
+  const post = sundayByDate.get(date) ?? {};
+  let scripture = post.scripture ?? '';
+  let from = '주일예배 게시판';
+  if (!scripture) {
     // 주보 날짜가 주일이 아니면(성탄절·송구영신 같은 특별예배 주보) 주일예배
     // 게시판에 글이 있을 리 없다. 2026-12-25 성탄 주보에서 "주일예배 게시판에
     // 글이 없습니다" 알림이 돌릴 때마다 쌓였다 — 없는 것이 당연한 글이었다.
@@ -805,18 +807,30 @@ async function syncSundayReading() {
       console.log(`[말씀] ${date}은 주일이 아닙니다 — 주일예배 게시판은 보지 않습니다.`);
       return;
     }
-    console.log(`[말씀] 주일예배 게시판에 ${date} 글이 아직 없습니다 — 주일 말씀을 건너뜁니다.`);
-    // 주일 말씀은 이제 이 게시판에만 있다. 글이 안 올라오면 말씀 카드가
-    // 비는데, 아무도 모르면 주일 아침에 교인이 먼저 발견하게 된다.
-    trouble(
-      '주일 말씀',
-      `주일예배 게시판에 ${date} 글이 없습니다. 성경구절이 적힌 글이 올라와야 주일 말씀 카드가 채워집니다.`,
-    );
-    return;
+    // 게시판 글이 늦으면 주보에서 읽는다. 표나 칸을 좌표로 맞히는 것이
+    // 아니라 "성경봉독"이라는 뚜렷한 말을 찾는 방식이다.
+    try {
+      scripture = extractSundayScripture(buildFaces());
+    } catch (e) {
+      console.log(`[말씀] 주보에서 성경봉독을 읽지 못했습니다: ${e.message}`);
+    }
+    if (scripture) {
+      from = '주보';
+    } else {
+      console.log(`[말씀] 주일예배 게시판에 ${date} 글이 아직 없습니다 — 주일 말씀을 건너뜁니다.`);
+      // 게시판에도 주보에도 없으면 말씀 카드가 빈다. 아무도 모르면
+      // 주일 아침에 교인이 먼저 발견하게 된다.
+      trouble(
+        '주일 말씀',
+        `주일예배 게시판에 ${date} 글이 없고 주보에서도 성경봉독을 찾지 못했습니다.`,
+      );
+      return;
+    }
   }
-  console.log(`[말씀] 주일예배 게시판: 성경구절 "${post.scripture}"`);
-  console.log(`[말씀] 글 제목 "${post.postTitle ?? ''}" → 설교 제목 "${post.sermonTitle ?? ''}"`);
-  const hay = post.scripture;
+  console.log(`[말씀] ${from}: 성경구절 "${scripture}"`);
+  if (post.postTitle)
+    console.log(`[말씀] 글 제목 "${post.postTitle}" → 설교 제목 "${post.sermonTitle ?? ''}"`);
+  const hay = scripture;
   // 영어 병기 "(Acts)" 제거 후 "책 장:절-절" / "책 장:절-장:절" 인식
   const cleaned = hay.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');
   const m = cleaned.match(
@@ -868,7 +882,16 @@ async function syncSundayReading() {
         : `${bookName} ${ch1}:${v1}`;
 
   // 설교 제목 — 게시판 글의 "설교제목:" 줄, 없으면 제목 괄호 안
-  const sermon = (post.sermonTitle ?? '').slice(0, 60);
+  let sermon = (post.sermonTitle ?? '').slice(0, 60);
+  if (!sermon) {
+    // 게시판에 설교 제목이 없으면 주보에서 찾는다.
+    try {
+      sermon = extractSermonTitle(buildFaces()).slice(0, 60);
+    } catch {
+      /* 주보를 못 읽으면 설교 제목 없이 간다 */
+    }
+    if (sermon) console.log(`[말씀] 주보에서 설교 제목 "${sermon}"`);
+  }
 
   const docRef = db.doc(`verses/${date}`);
   const first = picked[0].text.replace(/^\[\d+장\]\s*/, '');
@@ -1930,4 +1953,47 @@ function extractShareQuestions(faces) {
   }
   console.log('[설교노트] 나눔 질문을 찾지 못했습니다.');
   return [];
+}
+
+/**
+ * 주보에서 주일 성경봉독을 찾는다 — 게시판 글이 아직 없을 때만 쓴다.
+ *
+ * 예배 순서표에 "성경봉독  사무엘상 7:3-12"처럼 적혀 있다. 칸을 좌표로
+ * 맞히는 것이 아니라 "성경봉독"이라는 말을 찾고 그 뒤(또는 다음 줄)를
+ * 읽는다. 걷어낸 표 읽기보다 덜 깨진다.
+ */
+function extractSundayScripture(faces) {
+  const isRef = (t) => /[가-힣]{2,}\s*\d+\s*[:：]\s*\d+/.test(t);
+  for (const lines of faces) {
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].replace(/\s+/g, ' ').trim();
+      const m = s.match(/^성경\s*봉독\s+(.{2,40})$/);
+      if (m && isRef(m[1])) return m[1].trim();
+      if (/^성경\s*봉독$/.test(s)) {
+        const next = (lines[i + 1] ?? '').replace(/\s+/g, ' ').trim();
+        if (isRef(next)) return next.slice(0, 40);
+      }
+    }
+  }
+  return '';
+}
+
+/**
+ * 주보에서 설교 제목을 찾는다 — 게시판 글에 없을 때만 쓴다.
+ * "설교  당연하지 않았던 하나님의 은혜" 꼴. 2면의 "설교 메모"와는 다르다.
+ */
+function extractSermonTitle(faces) {
+  const bad = /메모|노트|봉독|찬양|찬송|기도|광고|축도|헌금/;
+  for (const lines of faces) {
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].replace(/\s+/g, ' ').trim();
+      const m = s.match(/^설교\s+(.{3,40})$/);
+      if (m && !bad.test(m[1])) return m[1].trim();
+      if (/^설교$/.test(s)) {
+        const next = (lines[i + 1] ?? '').replace(/\s+/g, ' ').trim();
+        if (next.length >= 3 && next.length <= 40 && !bad.test(next)) return next;
+      }
+    }
+  }
+  return '';
 }
