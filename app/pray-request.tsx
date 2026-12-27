@@ -48,6 +48,20 @@ export default function PrayRequestScreen() {
   const { isAdmin, checking: adminChecking } = useAdminAuth();
   const canSend = memberState === 'approved' || isAdmin;
   const memberChecking = memberState === 'loading' || adminChecking;
+  /**
+   * 교인 확인은 보통 눈 깜짝할 새에 끝난다. 그동안 "확인 중…" 칸을 바로
+   * 띄우면 화면이 번쩍 바뀌었다가 글 쓰는 칸으로 또 바뀐다 — 누른 사람은
+   * 뭔가 잘못된 줄 안다. 0.4초가 넘게 걸릴 때만 알린다.
+   */
+  const [slowCheck, setSlowCheck] = useState(false);
+  useEffect(() => {
+    if (!memberChecking) {
+      setSlowCheck(false);
+      return;
+    }
+    const t = setTimeout(() => setSlowCheck(true), 400);
+    return () => clearTimeout(t);
+  }, [memberChecking]);
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   // 연말 기도제목은 종이 양식 그대로 1~5번 줄로 받는다
@@ -141,9 +155,11 @@ export default function PrayRequestScreen() {
       <OverlayHeader title={isYearly ? `${season.year}년 기도제목` : '함께기도해요'} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {memberChecking ? (
-          <View style={[styles.card, shadows.card]}>
-            <Text style={styles.hint}>확인 중…</Text>
-          </View>
+          slowCheck ? (
+            <View style={[styles.card, shadows.card]}>
+              <Text style={styles.hint}>확인 중…</Text>
+            </View>
+          ) : null
         ) : !canSend ? (
           <View style={[styles.card, shadows.card, { alignItems: 'center' }]}>
             <Text style={styles.doneEmoji}>🙏</Text>
