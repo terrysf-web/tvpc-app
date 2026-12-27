@@ -106,14 +106,14 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
   },
   '2026-12-31': {
     name: '송구영신예배',
-    start: 22 * 60,
+    start: 23 * 60 + 15,
     // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
     end: 24 * 60 + 30,
     // 송구영신(送舊迎新)이라는 말 그대로. 설교 제목이 주보에 나오면 그것으로 바꾼다.
     eyebrow: '한 해의 마지막 밤',
     scripture: '',
     heroLine: '묵은해를 보내고\n새해를 맞으며',
-    times: '밤 10:00 · 본당',
+    times: '밤 11:15 · 본당',
   },
 };
 
