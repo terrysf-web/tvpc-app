@@ -26,7 +26,7 @@ import { useClockTick, useEvents, useSermons, useTodayVerse } from '../../src/da
 import { useServices } from '../../src/data/services';
 import { yearlyPrayerSeason } from '../../src/data/prayerRequests';
 import { churchInfo } from '../../src/churchInfo';
-import { specialService, sundayPhase } from '../../src/churchTime';
+import { churchNow, specialService, sundayPhase } from '../../src/churchTime';
 import {
   openLiveWorship,
   openWorshipReplay,
@@ -101,8 +101,13 @@ export default function HomeScreen() {
   const scroll = useScrollMore();
   // 설교 녹음 단추는 목회자에게만 보인다(점검 계정도 — 직접 눌러 봐야
   // 새로 만든 것이 되는지 확인할 수 있다. 관리자 화면도 같은 기준이다).
+  //
+  // 녹음하는 날은 새벽예배가 있는 화~토뿐이다. 주일 설교는 유튜브에서
+  // 가져오니 녹음할 일이 없다 — 일·월에는 온라인 헌금을 그대로 둔다.
   const { email, role } = useAdminAuth();
-  const canRecord = canManageSermonAudio(email, role);
+  const churchWeekday = churchNow().weekday;
+  const canRecord =
+    canManageSermonAudio(email, role) && churchWeekday >= 2 && churchWeekday <= 6;
   // 시간이 흐르면(오후 → 저녁) 인사말·배경이 저절로 바뀌도록 1분마다 갱신
   useClockTick();
   const { verse } = useTodayVerse();
