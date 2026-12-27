@@ -286,13 +286,23 @@ export default function HomeScreen() {
           chipBg: colors.tagOrangeBg,
           onPress: () => router.push('/media'),
         },
-        {
-          key: 'offering',
-          label: '온라인 헌금',
-          icon: <HandCoins size={21} color={colors.tagGreenText} strokeWidth={1.9} />,
-          chipBg: colors.tagGreenBg,
-          onPress: () => router.push('/offering'),
-        },
+        // 목회자는 온라인 헌금을 쓸 일이 없다 — 그 자리에 설교 녹음을 둔다.
+        // 예배 직전에 메뉴를 더듬지 않도록, 누르면 바로 녹음이 걸린다.
+        canRecord
+          ? {
+              key: 'sermonRec',
+              label: '설교 녹음',
+              icon: <Mic size={21} color={colors.tagOrangeText} strokeWidth={1.9} />,
+              chipBg: colors.tagOrangeBg,
+              onPress: () => router.push('/admin?tab=sermonRec&start=1'),
+            }
+          : {
+              key: 'offering',
+              label: '온라인 헌금',
+              icon: <HandCoins size={21} color={colors.tagGreenText} strokeWidth={1.9} />,
+              chipBg: colors.tagGreenBg,
+              onPress: () => router.push('/offering'),
+            },
       ]
     : [
     {
@@ -316,13 +326,21 @@ export default function HomeScreen() {
       chipBg: colors.tagBlueBg,
       onPress: () => router.push('/media'),
     },
-    {
-      key: 'offering',
-      label: '온라인 헌금',
-      icon: <HandCoins size={21} color={colors.tagGreenText} strokeWidth={1.9} />,
-      chipBg: colors.tagGreenBg,
-      onPress: () => router.push('/offering'),
-    },
+    canRecord
+      ? {
+          key: 'sermonRec',
+          label: '설교 녹음',
+          icon: <Mic size={21} color={colors.tagOrangeText} strokeWidth={1.9} />,
+          chipBg: colors.tagOrangeBg,
+          onPress: () => router.push('/admin?tab=sermonRec&start=1'),
+        }
+      : {
+          key: 'offering',
+          label: '온라인 헌금',
+          icon: <HandCoins size={21} color={colors.tagGreenText} strokeWidth={1.9} />,
+          chipBg: colors.tagGreenBg,
+          onPress: () => router.push('/offering'),
+        },
   ];
 
   return (
@@ -367,19 +385,6 @@ export default function HomeScreen() {
             </Text>
           </View>
           <View style={styles.headBtns}>
-            {/* 목회자(와 점검 계정)만 — 예배 직전에 메뉴를 더듬지 않도록 종
-                왼쪽에 둔다. 누르면 녹음 화면이 열리며 바로 녹음이 걸린다. */}
-            {canRecord && (
-              <Pressable
-                style={[styles.bellBtn, styles.micBtn]}
-                onPress={() => router.push('/admin?tab=sermonRec&start=1')}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel="설교 녹음 시작"
-              >
-                <Mic size={19} color="#FFFFFF" strokeWidth={2.1} />
-              </Pressable>
-            )}
             <Pressable style={styles.bellBtn} onPress={() => router.push('/alerts')} hitSlop={6}>
               <Bell size={20} color={colors.title} strokeWidth={1.9} />
               {hasUnreadAlerts ? <View style={styles.bellDot} /> : null}
@@ -783,8 +788,6 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screenWrap: { flex: 1, backgroundColor: colors.screenBg },
-  // 설교 녹음 — 종·물음표와 같은 크기의 둥근 단추, 색으로만 구분한다
-  micBtn: { backgroundColor: '#C2410C' },
   screen: { flex: 1, backgroundColor: colors.screenBg },
   content: { paddingHorizontal: 20, paddingBottom: 24 },
 
