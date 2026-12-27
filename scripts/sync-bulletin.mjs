@@ -928,6 +928,8 @@ async function syncSundayReading() {
       heroText: hero,
       passageTitle: `${ref} (주일 성경봉독)`,
       passage: picked,
+      // 괄호 채우기 카드 머리에 쓴다 — 무슨 설교의 빈칸인지 보이게
+      ...(sermon ? { sermonTitle: sermon } : {}),
     },
     {
     meditation:

@@ -283,7 +283,11 @@ export default function WordScreen() {
               : '오늘 본문에 대한 메모를 적을 수 있어요. 답은 이 전화기에만 저장됩니다.'}
           </Text>
           {isBulletinDay && noteLines.length > 0 && (
-            <FillInCard date={latestBulletinDate!} lines={noteLines} />
+            <FillInCard
+              date={latestBulletinDate!}
+              lines={noteLines}
+              sermonTitle={verse.sermonTitle}
+            />
           )}
           <SermonNoteCard
             ref={sermonNoteRef}

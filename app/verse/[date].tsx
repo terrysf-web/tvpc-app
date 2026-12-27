@@ -251,7 +251,7 @@ export default function VerseByDateScreen() {
                   <Text style={styles.sectionTitle}>
                     {isEn ? 'Fill in the Blank' : '괄호 채우기'}
                   </Text>
-                  <FillInCard date={verse.date} lines={noteLines} />
+                  <FillInCard date={verse.date} lines={noteLines} sermonTitle={verse.sermonTitle} />
                 </>
               )}
 

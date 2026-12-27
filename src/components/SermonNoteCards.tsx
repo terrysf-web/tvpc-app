@@ -20,9 +20,12 @@ export interface SermonNoteHandle {
 export const FillInCard = React.memo(function FillInCard({
   date,
   lines,
+  sermonTitle,
 }: {
   date: string;
   lines: string[];
+  /** 그날 설교 제목 — 빈칸을 채우며 무슨 설교인지 바로 보이게 머리에 적는다 */
+  sermonTitle?: string | null;
 }) {
   const key = `bulletinFill:${date}`;
   const [initial] = useState<Record<string, string>>(() => {
@@ -154,7 +157,10 @@ export const FillInCard = React.memo(function FillInCard({
         <View style={styles.noteChip}>
           <PenLine size={16} color={colors.primary} strokeWidth={2} />
         </View>
-        <Text style={styles.noteTitle}>괄호 채우기</Text>
+        <View style={styles.noteTitleWrap}>
+          <Text style={styles.noteTitle}>괄호 채우기</Text>
+          {sermonTitle ? <Text style={styles.noteSermon}>{sermonTitle}</Text> : null}
+        </View>
       </View>
       {lines.map((line, li) => {
         const parts = line.split('(____)');
@@ -700,7 +706,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noteTitle: { flex: 1, fontFamily: font.extraBold, fontSize: 14.5, color: colors.title },
+  noteTitleWrap: { flex: 1 },
+  noteTitle: { fontFamily: font.extraBold, fontSize: 14.5, color: colors.title },
+  noteSermon: { fontFamily: font.bold, fontSize: 13, color: colors.primary, marginTop: 2 },
   noteSaved: { fontFamily: font.medium, fontSize: 11.5, color: colors.tagGreenText },
   noteInput: {
     paddingHorizontal: 14,
