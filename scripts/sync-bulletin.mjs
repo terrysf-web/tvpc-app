@@ -833,7 +833,20 @@ async function syncSundayReading() {
     try {
       const f = buildFaces();
       console.log(`[예비] 주보에서 읽었다면 — 성경봉독 "${extractSundayScripture(f)}"`);
-      console.log(`[예비] 주보에서 읽었다면 — 설교 제목 "${extractSermonTitle(f)}"`);
+      const st = extractSermonTitle(f);
+      console.log(`[예비] 주보에서 읽었다면 — 설교 제목 "${st}"`);
+      if (!st) {
+        // 못 찾았으면 '설교'가 든 줄의 칸을 보여준다 — 서식을 맞추기 위해
+        let shown = 0;
+        for (const lines of f) {
+          for (const l of lines) {
+            if (/설\s*교/.test(l) && shown < 5) {
+              console.log(`[예비]   칸: ${JSON.stringify(cells(l))}`);
+              shown += 1;
+            }
+          }
+        }
+      }
     } catch (e) {
       console.log(`[예비] 주보를 읽지 못했습니다: ${e.message}`);
     }
@@ -2013,7 +2026,7 @@ function extractSermonTitle(faces) {
   const bad = /메모|노트|봉독|찬양|찬송|기도|광고|축도|헌금|목사$|전도사$|선교사$/;
   for (const lines of faces) {
     for (let i = 0; i < lines.length; i++) {
-      const v = cellAfter(lines, i, /^설교$/);
+      const v = cellAfter(lines, i, /^설\s*교$/);
       if (v && v.length >= 3 && v.length <= 40 && !bad.test(v)) return v;
     }
   }
