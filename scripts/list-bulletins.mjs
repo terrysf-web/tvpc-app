@@ -17,6 +17,6 @@ for (const doc of snap.docs) {
   const orderCount = (d.order ?? []).length;
   const flag = hymnCount > 0 || scriptureCount > 0 ? '  ← 가사/본문 있음' : '';
   console.log(
-    `${doc.id}  source=${d.source ?? 'real'}  order=${orderCount}  hymns=${hymnCount}  scriptures=${scriptureCount}${flag}`,
+    `${doc.id}  쪽=${d.pageCount ?? '?'}  source=${d.source ?? 'real'}  order=${orderCount}  hymns=${hymnCount}  scriptures=${scriptureCount}${flag}`,
   );
 }
