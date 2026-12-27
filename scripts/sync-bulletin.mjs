@@ -840,8 +840,9 @@ async function syncSundayReading() {
         let shown = 0;
         for (const lines of f) {
           for (const l of lines) {
-            if (/설\s*교/.test(l) && shown < 5) {
-              console.log(`[예비]   칸: ${JSON.stringify(cells(l))}`);
+            if (/^설\s*교$/.test(cells(l)[0] ?? '') && shown < 3) {
+              const at = lines.indexOf(l);
+              console.log(`[예비]   '설교' 줄 뒤 3줄: ${JSON.stringify(lines.slice(at, at + 4).map((x) => cells(x)))}`);
               shown += 1;
             }
           }
