@@ -965,7 +965,15 @@ export default function AdminScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <OverlayHeader
-        title={role === 'pastor' ? '목회자' : '관리자'}
+        title={
+          // 점검 계정은 목회자 탭까지 모두 보인다 — 남들에게도 그렇게 보이는
+          // 줄 알기 쉬워, 머리글에 '점검'이라고 적어 둔다.
+          email === OWNER_EMAIL
+            ? '관리자 (점검)'
+            : role === 'pastor'
+              ? '목회자'
+              : '관리자'
+        }
         right={
           <Pressable onPress={signOut} hitSlop={8}>
             <LogOut size={20} color={colors.muted} strokeWidth={1.9} />
