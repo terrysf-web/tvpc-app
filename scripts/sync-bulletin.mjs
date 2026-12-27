@@ -213,6 +213,7 @@ try {
       ? p.href
       : new URL(p.href, `${ORIGIN}/wp/sundayworship/`).href;
     const parsed = parseSundayPost(p.title, postText(await (await jfetch(url)).text()));
+    parsed.postTitle = p.title;
     const isWorship = /주일\s*예배/.test(p.title) || parsed.scripture;
     if (!parsed.date || !isWorship) continue;
     if (!sundayByDate.has(parsed.date)) sundayByDate.set(parsed.date, parsed);
@@ -814,6 +815,7 @@ async function syncSundayReading() {
     return;
   }
   console.log(`[말씀] 주일예배 게시판: 성경구절 "${post.scripture}"`);
+  console.log(`[말씀] 글 제목 "${post.postTitle ?? ''}" → 설교 제목 "${post.sermonTitle ?? ''}"`);
   const hay = post.scripture;
   // 영어 병기 "(Acts)" 제거 후 "책 장:절-절" / "책 장:절-장:절" 인식
   const cleaned = hay.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ');

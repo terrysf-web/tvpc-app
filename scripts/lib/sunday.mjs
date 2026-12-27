@@ -67,8 +67,14 @@ export function parseSundayPost(title, text) {
   // 설교 메모·나눔 질문은 여러 줄이다 — 라벨 다음 줄들을 이어 모은다
   let open = null;
   // 제목 괄호 안이 설교 제목이다 — "12-20-2026 주일예배(임마누엘, 하나님의 임재)"
+  // 다만 괄호 안이 "1", "2부" 같은 표시일 때가 있다 — 2026-12-27 글이 그랬고
+  // 말씀 카드에 "설교: 1"이 찍혔다. 제목으로 볼 수 없는 것은 버린다.
   const paren = String(title).match(/\(([^)]*)\)\s*$/);
-  if (paren) out.sermonTitle = paren[1].trim();
+  if (paren) {
+    const cand = paren[1].trim();
+    const looksLikeTitle = cand.length >= 3 && !/^\d+\s*(부|차)?$/.test(cand);
+    if (looksLikeTitle) out.sermonTitle = cand;
+  }
 
   for (const rawLine of String(text).split('\n')) {
     const line = rawLine.replace(/\s+/g, ' ').trim();
