@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ListEnd, MoreBelow, useScrollMore } from '../src/components/ScrollMore';
 import { OverlayHeader } from '../src/components/OverlayHeader';
 import { useAdminAuth } from '../src/data/admin';
 import { useMember } from '../src/data/member';
@@ -59,19 +60,37 @@ export default function PrayRequestScreen() {
   const canSend = memberState === 'approved' || isAdmin;
   const memberChecking = memberState === 'loading' || adminChecking;
   /**
-   * 교인 확인은 보통 눈 깜짝할 새에 끝난다. 그동안 "확인 중…" 칸을 바로
-   * 띄우면 화면이 번쩍 바뀌었다가 글 쓰는 칸으로 또 바뀐다 — 누른 사람은
-   * 뭔가 잘못된 줄 안다. 0.4초가 넘게 걸릴 때만 알린다.
+   * 화면을 열면 앱이 먼저 익명으로 붙고, 구글 로그인은 그 뒤에 되살아난다.
+   * 그 짧은 사이 "아직 교인이 아니다"로 읽혀, 큰 안내 칸이 번쩍 떴다가
+   * 글 쓰는 칸으로 바뀌었다 — 누른 사람은 뭔가 잘못된 줄 안다.
+   *
+   * 그래서 보낼 수 없다고 판단되어도 1초는 기다려 본다. 그 안에 로그인이
+   * 되살아나면 안내 칸은 아예 뜨지 않는다. 정말 교인이 아니면 그때 알린다.
    */
+  // 아래에 더 있다는 표시 — 종이 양식은 길어 한 화면에 다 들어오지 않는다
+  const scrollRef = React.useRef<ScrollView>(null);
+  const scroll = useScrollMore();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (canSend) {
+      setSettled(true);
+      return;
+    }
+    const t = setTimeout(() => setSettled(true), 1000);
+    return () => clearTimeout(t);
+  }, [canSend]);
+  const resolving = memberChecking || (!canSend && !settled);
+
+  /** 0.4초가 넘게 걸릴 때만 "확인 중…"을 보인다 — 그보다 빠르면 그냥 지나간다 */
   const [slowCheck, setSlowCheck] = useState(false);
   useEffect(() => {
-    if (!memberChecking) {
+    if (!resolving) {
       setSlowCheck(false);
       return;
     }
     const t = setTimeout(() => setSlowCheck(true), 400);
     return () => clearTimeout(t);
-  }, [memberChecking]);
+  }, [resolving]);
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   // 연말 기도제목은 종이 양식 그대로 1~5번 줄로 받는다
@@ -166,8 +185,13 @@ export default function PrayRequestScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <OverlayHeader title={isYearly ? `${season.year}년 기도제목` : '함께기도해요'} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {memberChecking ? (
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        {...scroll.props}
+      >
+        {resolving ? (
           slowCheck ? (
             <View style={[styles.card, shadows.card]}>
               <Text style={styles.hint}>확인 중…</Text>
@@ -367,7 +391,12 @@ export default function PrayRequestScreen() {
             </Text>
           </View>
         )}
+        <ListEnd />
       </ScrollView>
+      <MoreBelow
+        visible={scroll.more}
+        onPress={() => scrollRef.current?.scrollTo({ y: scroll.nextY(), animated: true })}
+      />
 
       {answering && (
         <View style={styles.sheetOverlay}>
