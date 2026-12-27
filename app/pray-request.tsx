@@ -327,7 +327,9 @@ export default function PrayRequestScreen() {
           </View>
         )}
 
-        {mine.length > 0 && (
+        {/* 교인 확인이 끝나기 전에는 띄우지 않는다. 위쪽 양식이 아직 없어
+            이 목록만 화면에 덜렁 떴다가 양식이 생기며 아래로 밀려났다. */}
+        {!resolving && mine.length > 0 && (
           <View style={styles.mineWrap}>
             <Text style={styles.mineTitle}>내가 보낸 기도</Text>
             {mine.map((m) => (
