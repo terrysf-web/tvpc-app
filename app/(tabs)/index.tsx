@@ -42,6 +42,7 @@ import { NewDot } from '../../src/components/NewDot';
 import { useUnread } from '../../src/unread';
 import { setAppReady } from '../../src/appBoot';
 import { useAdminAuth } from '../../src/data/admin';
+import { canManageSermonAudio } from '../../src/roles';
 import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 /**
@@ -99,8 +100,10 @@ export default function HomeScreen() {
   // 아래에 더 있는지 — 화살표를 띄우고, 끝에 닿으면 거둔다
   const scrollRef = React.useRef<ScrollView>(null);
   const scroll = useScrollMore();
-  // 설교 녹음 단추는 목회자에게만 보인다
-  const { role } = useAdminAuth();
+  // 설교 녹음 단추는 목회자에게만 보인다(점검 계정도 — 직접 눌러 봐야
+  // 새로 만든 것이 되는지 확인할 수 있다. 관리자 화면도 같은 기준이다).
+  const { email, role } = useAdminAuth();
+  const canRecord = canManageSermonAudio(email, role);
   // 시간이 흐르면(오후 → 저녁) 인사말·배경이 저절로 바뀌도록 1분마다 갱신
   useClockTick();
   const { verse } = useTodayVerse();
@@ -385,7 +388,7 @@ export default function HomeScreen() {
 
       {/* 1-1. 목회자 — 설교 녹음. 예배 직전에 메뉴를 더듬지 않도록 홈 맨 위에
            둔다. 누르면 녹음 화면이 열리면서 바로 녹음이 걸린다. */}
-      {role === 'pastor' && (
+      {canRecord && (
         <FadeInUp delay={20}>
           <Pressable
             style={[styles.recRow, shadows.card]}
