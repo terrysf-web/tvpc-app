@@ -39,6 +39,16 @@ function fmtWhen(ms: number): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 
+/** 주소의 ?kind= 를 그대로 읽는다 — 라우터가 아직 알려주기 전에 쓴다 */
+function kindFromUrl(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return new URL(window.location.href).searchParams.get('kind') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 함께기도해요 — 목사님께 보내는 비공개 기도요청 작성 */
 export default function PrayRequestScreen() {
   const router = useRouter();
@@ -110,7 +120,10 @@ export default function PrayRequestScreen() {
   // 연말 기도제목으로 들어왔는지 — 더보기·홈의 "내년 기도제목" 카드가
   // ?kind=yearly 로 보낸다. 같은 화면을 쓰되 안내 글과 저장 분류만 달라진다.
   const params = useLocalSearchParams<{ kind?: string }>();
-  const isYearly = params.kind === 'yearly';
+  // 웹에서는 화면이 처음 그려질 때 위 값이 아직 비어 있을 수 있다. 그러면
+  // 일반 기도요청 칸이 한 번 그려졌다가 종이 양식으로 바뀌어 번쩍인다 —
+  // 주소창에서 바로 읽어 첫 그림부터 제 모습으로 그린다.
+  const isYearly = (params.kind ?? kindFromUrl()) === 'yearly';
   const season = yearlyPrayerSeason();
 
   const send = async () => {
