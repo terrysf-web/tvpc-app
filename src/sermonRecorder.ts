@@ -67,53 +67,6 @@ export const MIC_AUDIO = {
   sampleRate: 48000,
 } as const;
 
-/**
- * 눌린 그 자리에서 미리 열어 둔 마이크.
- *
- * 아이폰 사파리는 "사람이 누른 그 순간"에만 마이크를 열어 준다. 홈에서
- * 녹음 단추를 누르고 화면이 바뀐 뒤에 열려고 하면 아무 일도 일어나지
- * 않는다(2026-12-27 실측). 그래서 눌린 자리에서 미리 열어 두고, 녹음
- * 화면이 그것을 그대로 받아 쓴다.
- */
-let primed: { stream: MediaStream; at: number } | null = null;
-let primedTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** 녹음으로 이어지지 않으면 스스로 닫는다 — 마이크 표시가 켜진 채 남지 않게 */
-export function releasePrimedMic(): void {
-  if (primedTimer) clearTimeout(primedTimer);
-  primedTimer = null;
-  primed?.stream.getTracks().forEach((t) => t.stop());
-  primed = null;
-}
-
-/** 단추를 누른 그 자리에서 부른다. 실패해도 조용히 넘어간다 — 녹음 화면이 다시 연다 */
-export async function primeMic(): Promise<void> {
-  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
-  if (primed) return;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...MIC_AUDIO } });
-    primed = { stream, at: Date.now() };
-    primedTimer = setTimeout(releasePrimedMic, 120_000);
-  } catch {
-    primed = null;
-  }
-}
-
-/** 미리 열어 둔 마이크를 가져온다(한 번만). 낡았거나 끊겼으면 버린다 */
-function takePrimedMic(): MediaStream | null {
-  const p = primed;
-  primed = null;
-  if (primedTimer) clearTimeout(primedTimer);
-  primedTimer = null;
-  if (!p) return null;
-  const live = p.stream.getAudioTracks().some((t) => t.readyState === 'live');
-  if (!live || Date.now() - p.at > 180_000) {
-    p.stream.getTracks().forEach((t) => t.stop());
-    return null;
-  }
-  return p.stream;
-}
-
 /** 담기 전에 소리를 키우는 처리 — 정지할 때 닫아야 해서 따로 들고 있는다 */
 let boostCtx: AudioContext | null = null;
 /** 소리 키우기 사슬의 입구 — 전화로 마이크가 끊긴 뒤 새 마이크를 여기에 다시 잇는다 */
@@ -303,11 +256,7 @@ export function useSermonRecorder() {
   const start = useCallback(async () => {
     setError(null);
     try {
-      // 홈 단추가 눌린 자리에서 미리 열어 둔 마이크가 있으면 그것을 쓴다 —
-      // 아이폰은 화면이 바뀐 뒤에는 마이크를 열어 주지 않는다.
-      const stream =
-        takePrimedMic() ??
-        (await navigator.mediaDevices.getUserMedia({ audio: { ...MIC_AUDIO } }));
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...MIC_AUDIO } });
       micRef.current = stream;
       /**
        * 전화가 오면 iOS가 마이크를 가져가 트랙이 끝난다. 녹음은 "소리 키우기"가

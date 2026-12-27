@@ -42,7 +42,6 @@ import { useUnread } from '../../src/unread';
 import { setAppReady } from '../../src/appBoot';
 import { useAdminAuth } from '../../src/data/admin';
 import { canManageSermonAudio } from '../../src/roles';
-import { primeMic } from '../../src/sermonRecorder';
 import { ListEnd, MoreBelow, useScrollMore } from '../../src/components/ScrollMore';
 
 /**
@@ -295,12 +294,7 @@ export default function HomeScreen() {
               label: '설교 녹음',
               icon: <Mic size={21} color={colors.tagOrangeText} strokeWidth={1.9} />,
               chipBg: colors.tagOrangeBg,
-              // 눌린 이 자리에서 마이크를 미리 연다 — 아이폰은 화면이 바뀐 뒤에는
-              // 열어 주지 않아, 넘어가서 열려고 하면 아무 일도 일어나지 않는다.
-              onPress: () => {
-                void primeMic();
-                router.push('/admin?tab=sermonRec&start=1');
-              },
+              onPress: () => router.push('/admin?tab=sermonRec'),
             }
           : {
               key: 'offering',
@@ -338,12 +332,7 @@ export default function HomeScreen() {
           label: '설교 녹음',
           icon: <Mic size={21} color={colors.tagOrangeText} strokeWidth={1.9} />,
           chipBg: colors.tagOrangeBg,
-          // 눌린 이 자리에서 마이크를 미리 연다 — 아이폰은 화면이 바뀐 뒤에는
-          // 열어 주지 않아, 넘어가서 열려고 하면 아무 일도 일어나지 않는다.
-          onPress: () => {
-            void primeMic();
-            router.push('/admin?tab=sermonRec&start=1');
-          },
+          onPress: () => router.push('/admin?tab=sermonRec'),
         }
       : {
           key: 'offering',
