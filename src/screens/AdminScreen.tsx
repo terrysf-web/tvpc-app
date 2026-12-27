@@ -323,6 +323,8 @@ export default function AdminScreen() {
     }
   };
   const [showUrlForm, setShowUrlForm] = useState(false);
+  // 녹음 안내문 — 평소엔 접어 두어 시작 단추가 첫 화면에 보이게 한다
+  const [showRecTips, setShowRecTips] = useState(false);
 
   // 소식 폼
   const [nTitle, setNTitle] = useState('');
@@ -1469,16 +1471,6 @@ export default function AdminScreen() {
                 목사님이 주소를 알아내 넣을 일이 없어야 한다. 주소를 직접 넣는
                 칸은 평소엔 접어 두고, 필요할 때만 펼친다. */}
             <Text style={styles.blockTitle}>설교 녹음</Text>
-            <Text style={styles.bgHint}>
-              녹음을 마치고 올리면 아래 날짜의 홈 말씀 카드 &quot;설교 듣기&quot;에 바로 걸립니다.
-              주소를 따로 넣으실 필요가 없습니다. 녹음하는 동안에는 화면이 꺼지지 않게 앱이
-              붙잡아 두므로, 화면 잠김으로 녹음이 끊기지 않습니다.
-            </Text>
-            <Text style={styles.bgHint}>
-              또렷하게 담으시려면 — 폰을 강대상 위, 입에서 30cm 안쪽에 마이크 쪽(폰 아래끝)이
-              얼굴을 향하게 놓아 주세요. 폰을 가방·옷에 넣거나 손으로 마이크를 가리면 먹먹해집니다.
-              녹음을 마치면 &quot;들어 보기&quot;로 한 번 확인하신 뒤 올리시면 좋습니다.
-            </Text>
             <Field
               label="이 녹음을 넣을 날짜 (YYYY-MM-DD)"
               value={vSermonDate}
@@ -1486,40 +1478,6 @@ export default function AdminScreen() {
               placeholder={today()}
             />
 
-            {/* 유튜브에 올릴 영상의 첫 화면 — 아래 글씨를 고치면 바로 보인다.
-                올리실 때 이 그림이 그대로 영상 화면이 된다. */}
-            <Text style={styles.blockTitle}>유튜브 영상 첫 화면</Text>
-            <Text style={styles.bgHint}>
-              아래 글씨를 고치시면 바로 아래 그림에 반영됩니다. 녹음을 올리시면 이 그림에 설교
-              소리를 입혀 영상으로 만들어 드립니다. 날짜와 교회 로고는 자동으로 들어갑니다.
-            </Text>
-            <Field label="큰 글씨 (보통 본문)" value={coverTitle} onChange={setCoverTitle} placeholder="예레미야 6장" />
-            <Field label="작은 글씨 (예배 이름)" value={coverSub} onChange={setCoverSub} placeholder="새벽예배" />
-            {!!coverUrl && (
-              <Image
-                source={{ uri: coverUrl }}
-                style={styles.coverPreview}
-                resizeMode="contain"
-                accessibilityLabel="유튜브 영상 첫 화면 미리보기"
-              />
-            )}
-            {/* 이미 올려 둔 설교에 이 첫 화면을 입혀 영상을 다시 만든다 —
-                표지 기능이 생기기 전에 올린 설교는 글씨가 없기 때문이다 */}
-            {!!sermonAudioUrlForDate && (
-              <Pressable
-                style={[styles.ghostBtn, busy && { opacity: 0.6 }]}
-                disabled={busy}
-                onPress={() =>
-                  submit(async () => {
-                    if (!coverBlobRef.current) throw new Error('첫 화면을 아직 만들지 못했습니다.');
-                    setVideoBefore(sermonVideoUrl ?? '');
-                    await refreshSermonCover((vSermonDate || today()).trim(), coverBlobRef.current);
-                  }, '첫 화면을 올렸습니다. 영상을 만드는 중입니다.')
-                }
-              >
-                <Text style={styles.ghostBtnText}>이 날짜 영상 다시 만들기</Text>
-              </Pressable>
-            )}
             {rec.supported ? (
               <>
                 {!rec.keepsAwake && (
@@ -1768,6 +1726,62 @@ export default function AdminScreen() {
                 이 기기에서는 녹음이 안 됩니다. 홈 화면에 설치한 교회 앱이나 브라우저(크롬·
                 사파리)로 사역자 페이지에 들어오면 녹음할 수 있습니다.
               </Text>
+            )}
+
+            {/* 유튜브에 올릴 영상의 첫 화면 — 아래 글씨를 고치면 바로 보인다.
+                올리실 때 이 그림이 그대로 영상 화면이 된다. */}
+            <Text style={styles.blockTitle}>유튜브 영상 첫 화면</Text>
+            <Text style={styles.bgHint}>
+              아래 글씨를 고치시면 바로 아래 그림에 반영됩니다. 녹음을 올리시면 이 그림에 설교
+              소리를 입혀 영상으로 만들어 드립니다. 날짜와 교회 로고는 자동으로 들어갑니다.
+            </Text>
+            <Field label="큰 글씨 (보통 본문)" value={coverTitle} onChange={setCoverTitle} placeholder="예레미야 6장" />
+            <Field label="작은 글씨 (예배 이름)" value={coverSub} onChange={setCoverSub} placeholder="새벽예배" />
+            {!!coverUrl && (
+              <Image
+                source={{ uri: coverUrl }}
+                style={styles.coverPreview}
+                resizeMode="contain"
+                accessibilityLabel="유튜브 영상 첫 화면 미리보기"
+              />
+            )}
+            {/* 이미 올려 둔 설교에 이 첫 화면을 입혀 영상을 다시 만든다 —
+                표지 기능이 생기기 전에 올린 설교는 글씨가 없기 때문이다 */}
+            {!!sermonAudioUrlForDate && (
+              <Pressable
+                style={[styles.ghostBtn, busy && { opacity: 0.6 }]}
+                disabled={busy}
+                onPress={() =>
+                  submit(async () => {
+                    if (!coverBlobRef.current) throw new Error('첫 화면을 아직 만들지 못했습니다.');
+                    setVideoBefore(sermonVideoUrl ?? '');
+                    await refreshSermonCover((vSermonDate || today()).trim(), coverBlobRef.current);
+                  }, '첫 화면을 올렸습니다. 영상을 만드는 중입니다.')
+                }
+              >
+                <Text style={styles.ghostBtnText}>이 날짜 영상 다시 만들기</Text>
+              </Pressable>
+            )}
+            {/* 안내문은 길어 시작 단추를 화면 밖으로 밀어낸다 — 접어 두고,
+                보고 싶을 때만 편다. */}
+            <Pressable style={styles.ghostBtn} onPress={() => setShowRecTips((v) => !v)}>
+              <Text style={styles.ghostBtnText}>
+                {showRecTips ? '녹음 안내 접기' : '녹음 잘 담는 법 ›'}
+              </Text>
+            </Pressable>
+            {showRecTips && (
+              <>
+            <Text style={styles.bgHint}>
+              녹음을 마치고 올리면 아래 날짜의 홈 말씀 카드 &quot;설교 듣기&quot;에 바로 걸립니다.
+              주소를 따로 넣으실 필요가 없습니다. 녹음하는 동안에는 화면이 꺼지지 않게 앱이
+              붙잡아 두므로, 화면 잠김으로 녹음이 끊기지 않습니다.
+                </Text>
+                <Text style={styles.bgHint}>
+              또렷하게 담으시려면 — 폰을 강대상 위, 입에서 30cm 안쪽에 마이크 쪽(폰 아래끝)이
+              얼굴을 향하게 놓아 주세요. 폰을 가방·옷에 넣거나 손으로 마이크를 가리면 먹먹해집니다.
+              녹음을 마치면 &quot;들어 보기&quot;로 한 번 확인하신 뒤 올리시면 좋습니다.
+                </Text>
+              </>
             )}
 
             {/* 이미 유튜브 등에 올려 둔 설교를 걸 때만 쓰는 칸 — 평소엔 접어 둔다 */}
