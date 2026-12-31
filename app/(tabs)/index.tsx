@@ -443,7 +443,7 @@ export default function HomeScreen() {
                 </Text>
                 {/* 금빛 한 줄 — 본문과 시간·장소. 교회에서 보내주신 시안의 결을 따른다. */}
                 {special && !special.over && (
-                  <Text style={styles.heroScripture}>
+                  <Text style={[styles.heroScripture, sb.dark && styles.heroScriptureOnDark]}>
                     {[special.scripture, special.times].filter(Boolean).join(' · ')}
                   </Text>
                 )}
@@ -893,6 +893,23 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(255,255,255,0.95)',
     textShadowRadius: 7,
     textShadowOffset: { width: 0, height: 0 },
+  },
+  // 어두운 사진 위에서는 같은 짙은 금빛이 배경에 묻힌다(송구영신 숲 사진).
+  // 밝은 금빛으로 올리고 그림자도 어둡게 바꿔 글자가 떠 보이게 한다.
+  heroScriptureOnDark: {
+    fontSize: 14.5,
+    color: '#FFD98A',
+    // 숲 사진은 자리마다 밝기가 달라(햇살 줄기) 글씨 색만 바꿔서는 안 된다 —
+    // 글자 뒤에 어두운 바탕을 깔아 어디에 놓이든 또렷하게 읽히게 한다.
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 9,
+    overflow: 'hidden',
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 4,
+    textShadowOffset: { width: 0, height: 1 },
   },
   heroVerse: {
     fontFamily: font.extraBold,
