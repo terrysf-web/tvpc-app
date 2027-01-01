@@ -432,9 +432,82 @@ async function fetchOgImage(url) {
   return img;
 }
 
-// "교회 소식"은 더 이상 여기서 만들지 않는다 — sync-bulletin.mjs가 매주
-// 주보에서 채운다(id: bulletin-*). 예전에 홈페이지 게시판을 긁어와 만들었던
-// 문서(web-*)는 더 이상 갱신하지 않을 뿐, 있던 건 그대로 둔다 — 지우지 않는다.
+// ── 1. 교회 소식 — 홈페이지 게시판(/wp/ko/anouncement/) ─────────
+//
+// 교회가 매주 여기에 글을 올린다. 한동안 주보 PDF에서 읽어 왔는데, 주보를
+// 그림으로만 보여주기로 하면서 소식을 만드는 곳이 아예 없어졌다(12월 20일
+// 이후 공지가 끊겼다). 다시 게시판에서 가져온다 — 주보는 건드리지 않는다.
+//
+// 게시판은 KBoard 플러그인이고 목록 칸은 이렇게 생겼다:
+//   <td class="kboard-list-title"><a href="...?mod=document&#038;uid=1929">
+//     <div class="kboard-default-cut-strings"> 2026년 12월 31일 </div></a>
+//   <td class="kboard-list-date">2026.12.31</td>
+const NOTICE_BOARD = 'https://tvpc.church/wp/ko/anouncement/';
+/** 게시판에서 가져올 글 수 — 소식 탭이 넘치지 않게 */
+const MAX_NOTICES = Number(process.env.MAX_NOTICES || 12);
+
+/** "2026년 12월 31일" 또는 "2026.12.31" → 2026-12-31 */
+function noticeDate(title, listed) {
+  const k = String(title).match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (k) return `${k[1]}-${pad(Number(k[2]))}-${pad(Number(k[3]))}`;
+  const d = String(listed).match(/(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+  if (d) return `${d[1]}-${pad(Number(d[2]))}-${pad(Number(d[3]))}`;
+  return null;
+}
+
+function parseNoticeBoard(html) {
+  const out = [];
+  // 한 줄(<tr>)씩 끊어 제목·주소·작성일을 함께 읽는다
+  for (const row of html.split(/<tr[\s>]/).slice(1)) {
+    const a = row.match(
+      /<td class="kboard-list-title">[\s\S]*?<a href="([^"]+)"[\s\S]*?<div class="kboard-default-cut-strings">([\s\S]*?)<\/div>/,
+    );
+    if (!a) continue;
+    const href = unescape(a[1]);
+    const title = unescape(a[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (!title) continue;
+    const listed = (row.match(/<td class="kboard-list-date">([^<]+)<\/td>/) ?? [])[1] ?? '';
+    const date = noticeDate(title, listed);
+    if (!date) continue;
+    out.push({
+      title,
+      date,
+      url: href.startsWith('http') ? href : `https://tvpc.church${href}`,
+    });
+  }
+  return out;
+}
+
+console.log('[소식] 교회 소식 게시판:');
+const boardHtml = await tryFetch(NOTICE_BOARD);
+const notices = boardHtml ? parseNoticeBoard(boardHtml) : [];
+if (!boardHtml) {
+  console.log('  ✗ 게시판을 읽지 못했습니다 — 지난 소식은 그대로 둡니다.');
+} else if (notices.length === 0) {
+  console.log('  ✗ 글을 하나도 읽지 못했습니다 — 게시판 모양이 바뀌었을 수 있습니다.');
+} else {
+  // 새 글이 위에 오도록 날짜 내림차순으로 자른다
+  notices.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  for (const n of notices.slice(0, MAX_NOTICES)) {
+    // 예전에 주보에서 만든 같은 날짜 문서가 있으면 그것을 고쳐 쓴다 —
+    // 같은 주가 두 번 보이지 않게, 그리고 비어 있던 본문 대신 게시판 글로
+    // 열리게 한다.
+    const old = await db.doc(`news/bulletin-${n.date}`).get();
+    const ref = old.exists ? old.ref : db.doc(`news/web-${n.date}`);
+    await ref.set(
+      {
+        title: `교회 소식 · ${n.title}`,
+        date: n.date,
+        category: 'notice',
+        url: n.url,
+        source: 'board',
+      },
+      { merge: true },
+    );
+    console.log(`  ✓ ${n.date}  ${n.title}  → ${ref.id}`);
+  }
+  console.log(`[소식] 교회 소식 ${Math.min(notices.length, MAX_NOTICES)}건 등록`);
+}
 
 // ── 2. 일정 ────────────────────────────────────────────────────
 // 달력 페이지(/wp/ko/calendar/)의 "달력 구독" 링크가 전체 일정 피드 —
