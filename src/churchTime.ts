@@ -89,6 +89,12 @@ export type SpecialService = {
   heroLine: string;
   /** 시간·장소 한 줄 */
   times: string;
+  /**
+   * 그 예배의 말씀이 올라간 날짜(YYYY-MM-DD). 비우면 오늘 것을 연다.
+   * 송구영신은 자정을 넘겨 끝나 말씀을 1월 1일 카드에 올렸다 — 예배 중에
+   * "말씀 보기"를 누르면 오늘(12/31) 새벽 본문이 아니라 그 카드가 열려야 한다.
+   */
+  verseDate?: string;
 };
 
 /** 날짜(교회 기준 YYYY-MM-DD) → 그날의 특별예배. 새 예배는 여기에 한 줄 추가. */
@@ -109,11 +115,12 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     start: 23 * 60 + 15,
     // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
     end: 24 * 60 + 30,
-    // 송구영신(送舊迎新)이라는 말 그대로. 설교 제목이 주보에 나오면 그것으로 바꾼다.
+    // 주보에 적힌 그대로 — 로마서(Romans) 12:1 · "산 제물(Living Sacrifice)"
     eyebrow: '한 해의 마지막 밤',
-    scripture: '',
-    heroLine: '묵은해를 보내고\n새해를 맞으며',
+    scripture: '로마서 12:1',
+    heroLine: '산 제물\nLiving Sacrifice',
     times: '밤 11:15 · 본당',
+    verseDate: '2027-01-01',
   },
 };
 

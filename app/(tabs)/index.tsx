@@ -513,7 +513,11 @@ export default function HomeScreen() {
                           styles.heroBtn,
                           sb.dark ? styles.heroBtnGhost : styles.heroBtnGhostLight,
                         ]}
-                        onPress={() => router.push('/word')}
+                        onPress={() =>
+                          router.push(
+                            special.verseDate ? `/verse/${special.verseDate}` : '/word',
+                          )
+                        }
                         accessibilityRole="button"
                         accessibilityLabel="오늘의 말씀 보기"
                       >
