@@ -442,14 +442,16 @@ export default function HomeScreen() {
               </View>
               <View style={styles.heroBottom}>
                 <Text style={[styles.heroRef, !sb.dark && styles.heroRefDark]}>
+                  {/* 예배 시각은 맨 위 줄에 둔다 — 본문과 한 줄에 붙여 놓으면
+                      읽을 것이 뭉쳐 보인다. */}
                   {special && !special.over
-                    ? special.eyebrow || churchInfo.nameKo
+                    ? special.eyebrow || special.times || churchInfo.nameKo
                     : churchInfo.nameKo}
                 </Text>
                 {/* 금빛 한 줄 — 본문과 시간·장소. 교회에서 보내주신 시안의 결을 따른다. */}
                 {special && !special.over && (
                   <Text style={[styles.heroScripture, sb.dark && styles.heroScriptureOnDark]}>
-                    {[special.scripture, special.times].filter(Boolean).join(' · ')}
+                    {special.scripture}
                   </Text>
                 )}
                 <Text style={[styles.heroVerse, !sb.dark && styles.heroVerseDark]}>
