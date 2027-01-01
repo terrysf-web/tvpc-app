@@ -265,12 +265,14 @@ export default function HomeScreen() {
     ? `오늘 주일예배는\n${todayOutdoorEvent?.title ?? weekServiceName ?? '특별예배'}로 드립니다`
     : null;
 
-  // 주일 메뉴 — 온라인예배는 위 카드에 있으므로 뺀다
-  const quickMenu = isSunday
+  // 주일 메뉴 — 온라인예배는 위 카드에 있으므로 뺀다.
+  // 송구영신·성탄 같은 특별예배 날도 같은 차림으로 낸다 — 평일 차림에는
+  // 말씀 칸이 없어, 예배 중에 본문을 열어 볼 길이 없었다.
+  const quickMenu = isSunday || special
     ? [
         {
           key: 'word',
-          label: '주일말씀',
+          label: isSunday ? '주일말씀' : '말씀',
           icon: <BookOpen size={21} color={colors.primary} strokeWidth={1.9} />,
           chipBg: colors.tagBlueBg,
           onPress: () => router.push('/word'),
