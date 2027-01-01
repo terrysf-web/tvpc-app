@@ -241,6 +241,7 @@ export default function HomeScreen() {
   // 위에서부터 먼저 맞는 것을 쓴다. 새 특별예배 배경은 여기에 한 줄 추가.
   // dark=false 는 밝은 그림 — 흰 글씨 대신 진한 남색 글씨를 쓴다.
   const SPECIAL_SERVICE_BG: { test: RegExp; uri: string; dark?: boolean }[] = [
+    { test: /송구영신|송구\s*영신/, uri: '/hero-newyear.jpg', dark: true },
     { test: /성탄|크리스마스|christmas/i, uri: '/hero-christmas.jpg', dark: false },
     { test: /추수\s*감사/, uri: '/hero-thanksgiving.jpg' },
     { test: /야외|체육대회/, uri: '/hero-outdoor-2026.jpg' },
