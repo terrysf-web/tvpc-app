@@ -90,11 +90,6 @@ export type SpecialService = {
   /** 시간·장소 한 줄 */
   times: string;
   /**
-   * 배경 그림이 예배 이름을 스스로 말하는가. 참이면 카드 위 글을 줄이고
-   * 시각·말씀 한 줄과 단추만 둔다 — 교회가 만든 배너를 그대로 쓰는 날이다.
-   */
-  artOnly?: boolean;
-  /**
    * 그 예배의 말씀이 올라간 날짜(YYYY-MM-DD). 비우면 오늘 것을 연다.
    * 송구영신은 자정을 넘겨 끝나 말씀을 1월 1일 카드에 올렸다 — 예배 중에
    * "말씀 보기"를 누르면 오늘(12/31) 새벽 본문이 아니라 그 카드가 열려야 한다.
@@ -121,13 +116,10 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
     end: 24 * 60 + 30,
     // 주보에 적힌 그대로 — 로마서(Romans) 12:1 · "산 제물(Living Sacrifice)"
-    // 줄이 많으면 카드가 빽빽해진다. 배지가 이미 예배 이름을 말하므로
-    // 작은 줄은 비우고(교회 이름으로 대신), 큰 글씨는 한 줄만 둔다.
-    eyebrow: '',
+    eyebrow: '한 해의 마지막 밤',
     scripture: '로마서 12:1',
-    heroLine: '산 제물',
+    heroLine: '산 제물\nLiving Sacrifice',
     times: '밤 11:15 · 본당',
-    artOnly: true,
     verseDate: '2027-01-01',
   },
 };
