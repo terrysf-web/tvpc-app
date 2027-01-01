@@ -1591,6 +1591,18 @@ let restWeekFlag = morningRestWeek;
 // 아래 칸들은 더 이상 채우지 않는다. 앱 주보 화면도 그림만 보여준다.
 console.log('[주보] 주보는 PDF 원본 그대로만 보여줍니다 — 내용을 읽지 않습니다.');
 
+// 특별예배(송구영신·성탄 등) 본문을 사람이 확인할 때만 쓰는 출력.
+// 아무것도 저장하지 않는다 — 주보에 적힌 성경봉독·설교 제목을 그대로 보여줄 뿐.
+if (process.env.DEBUG_FALLBACK) {
+  try {
+    const faces = buildFaces();
+    console.log('[예비] 주보 성경봉독:', extractSundayScripture(faces) || '(못 찾음)');
+    console.log('[예비] 주보 설교 제목:', extractSermonTitle(faces) || '(못 찾음)');
+  } catch (e) {
+    console.log('[예비] 주보를 읽지 못했습니다:', e.message);
+  }
+}
+
 // ── 설교 메모만은 가져온다 ─────────────────────────────────────
 // 말씀 탭 메모 칸의 "괄호 채우기"와 "나눔 질문"이다. 교인이 주일에 직접
 // 적어 넣는 칸이라 내용이 있어야 쓸모가 있다.
