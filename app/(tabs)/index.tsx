@@ -266,13 +266,13 @@ export default function HomeScreen() {
     : null;
 
   // 주일 메뉴 — 온라인예배는 위 카드에 있으므로 뺀다.
-  // 송구영신·성탄 같은 특별예배 날도 같은 차림으로 낸다 — 평일 차림에는
-  // 말씀 칸이 없어, 예배 중에 본문을 열어 볼 길이 없었다.
-  const quickMenu = isSunday || special
+  // 특별예배 날도 평일 차림 그대로 둔다 — 말씀은 위 카드의 "말씀 보기"로
+  // 열 수 있어, 아래에 같은 칸을 또 두면 겹친다.
+  const quickMenu = isSunday
     ? [
         {
           key: 'word',
-          label: isSunday ? '주일말씀' : '말씀',
+          label: '주일말씀',
           icon: <BookOpen size={21} color={colors.primary} strokeWidth={1.9} />,
           chipBg: colors.tagBlueBg,
           onPress: () => router.push('/word'),
