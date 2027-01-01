@@ -431,11 +431,17 @@ export default function HomeScreen() {
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.heroTopRow}>
-                <View style={[styles.heroBadge, !sb.dark && styles.heroBadgeDark]}>
-                  <Text style={styles.heroBadgeText}>
-                    {special ? special.name : isMonday ? '지난 주일' : '주일예배'}
-                  </Text>
-                </View>
+                {/* 배너에 예배 이름이 크게 적혀 있으면 같은 말을 배지로 또
+                    붙이지 않는다 — 그림이 칩에 가려 좁아 보였다. */}
+                {special?.artOnly && !special.over ? (
+                  <View />
+                ) : (
+                  <View style={[styles.heroBadge, !sb.dark && styles.heroBadgeDark]}>
+                    <Text style={styles.heroBadgeText}>
+                      {special ? special.name : isMonday ? '지난 주일' : '주일예배'}
+                    </Text>
+                  </View>
+                )}
                 <Text style={[styles.heroDate, !sb.dark && styles.heroDateDark]}>
                   {todayLabel()}
                 </Text>
@@ -443,32 +449,39 @@ export default function HomeScreen() {
               <View style={styles.heroBottom}>
                 <Text style={[styles.heroRef, !sb.dark && styles.heroRefDark]}>
                   {/* 예배 시각은 맨 위 줄에 둔다 — 본문과 한 줄에 붙여 놓으면
-                      읽을 것이 뭉쳐 보인다. */}
+                      읽을 것이 뭉쳐 보인다. 배너를 쓰는 날은 그림이 예배
+                      이름을 말하므로, 이 줄에 시각과 말씀을 함께 적는다. */}
                   {special && !special.over
-                    ? special.eyebrow || special.times || churchInfo.nameKo
+                    ? special.artOnly
+                      ? [special.times, special.scripture].filter(Boolean).join(' · ')
+                      : special.eyebrow || special.times || churchInfo.nameKo
                     : churchInfo.nameKo}
                 </Text>
                 {/* 금빛 한 줄 — 본문과 시간·장소. 교회에서 보내주신 시안의 결을 따른다. */}
-                {special && !special.over && (
+                {special && !special.over && !special.artOnly && (
                   <Text style={[styles.heroScripture, sb.dark && styles.heroScriptureOnDark]}>
                     {special.scripture}
                   </Text>
                 )}
-                <Text style={[styles.heroVerse, !sb.dark && styles.heroVerseDark]}>
-                  {/* 줄을 억지로 끊지 않는다 — 글씨를 19.5로 줄이면서 한 줄에
-                      들어가는 말까지 두 줄로 내려가 가운데가 비어 보였다.
-                      넘치는 말만 끊어 둔다(끊을 자리를 글자 수에 맡기면
-                      "예배로 함께 / 나아가요"처럼 엉뚱한 데서 갈린다). */}
-                  {special
-                    ? special.over
-                      ? '은혜로운 예배였기를 바랍니다'
-                      : special.heroLine
-                    : isMonday
-                      ? '주일의 은혜가 한 주간 이어지기를'
-                      : serviceOver
+                {/* 배너가 예배 이름을 크게 적고 있는 날은 큰 글씨를 겹치지
+                    않게 비운다 — 예배가 끝난 뒤 인사는 그대로 나온다. */}
+                {!(special && !special.over && special.artOnly) && (
+                  <Text style={[styles.heroVerse, !sb.dark && styles.heroVerseDark]}>
+                    {/* 줄을 억지로 끊지 않는다 — 글씨를 19.5로 줄이면서 한 줄에
+                        들어가는 말까지 두 줄로 내려가 가운데가 비어 보였다.
+                        넘치는 말만 끊어 둔다(끊을 자리를 글자 수에 맡기면
+                        "예배로 함께 / 나아가요"처럼 엉뚱한 데서 갈린다). */}
+                    {special
+                      ? special.over
                         ? '은혜로운 예배였기를 바랍니다'
-                        : (weekHeroVerse ?? '오늘은 주일입니다\n예배로 함께 나아가요')}
-                </Text>
+                        : special.heroLine
+                      : isMonday
+                        ? '주일의 은혜가 한 주간 이어지기를'
+                        : serviceOver
+                          ? '은혜로운 예배였기를 바랍니다'
+                          : (weekHeroVerse ?? '오늘은 주일입니다\n예배로 함께 나아가요')}
+                  </Text>
+                )}
                 <Text style={[styles.sundayTimes, !sb.dark && styles.sundayTimesDark]}>
                   {special
                     ? special.over

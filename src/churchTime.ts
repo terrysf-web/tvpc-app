@@ -90,6 +90,11 @@ export type SpecialService = {
   /** 시간·장소 한 줄 */
   times: string;
   /**
+   * 배경 그림이 예배 이름을 스스로 말하는가. 참이면 카드 위 글을 줄이고
+   * 시각·말씀 한 줄과 단추만 둔다 — 교회가 만든 배너를 그대로 쓰는 날이다.
+   */
+  artOnly?: boolean;
+  /**
    * 그 예배의 말씀이 올라간 날짜(YYYY-MM-DD). 비우면 오늘 것을 연다.
    * 송구영신은 자정을 넘겨 끝나 말씀을 1월 1일 카드에 올렸다 — 예배 중에
    * "말씀 보기"를 누르면 오늘(12/31) 새벽 본문이 아니라 그 카드가 열려야 한다.
@@ -122,6 +127,7 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     scripture: '로마서 12:1',
     heroLine: '산 제물',
     times: '밤 11:15 · 본당',
+    artOnly: true,
     verseDate: '2027-01-01',
   },
 };
