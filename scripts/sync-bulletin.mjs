@@ -2048,11 +2048,27 @@ function extractSundayScripture(faces) {
   const isRef = /[가-힣]{2,}\s*\d+\s*[:：]\s*\d+/;
   for (const lines of faces) {
     for (let i = 0; i < lines.length; i++) {
-      const v = cellAfter(lines, i, /^성경\s*봉독$/);
+      const v = tidyCell(cellAfter(lines, i, /^성경\s*봉독$/));
       if (v && isRef.test(v)) return v.slice(0, 40);
     }
   }
   return '';
+}
+
+/**
+ * 칸에 적힌 말을 다듬는다 — 괄호 안 영문과 따옴표를 걷어낸다.
+ *
+ * 송구영신 주보는 "로마서(Romans) 12:1", "산 제물(Living Sacrifice)"처럼
+ * 영문을 나란히 적는다. 그대로 두면 책 이름과 장·절 사이에 글자가 끼어
+ * 성경구절로 읽히지 않는다(2026-12-31에 로마서 12:1을 놓쳤다).
+ */
+function tidyCell(v) {
+  if (!v) return '';
+  return String(v)
+    .replace(/[（(][^)）]*[)）]/g, ' ')
+    .replace(/["“”'']/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -2063,7 +2079,8 @@ function extractSermonTitle(faces) {
   const bad = /메모|노트|봉독|찬양|찬송|기도|광고|축도|헌금|목사$|전도사$|선교사$/;
   for (const lines of faces) {
     for (let i = 0; i < lines.length; i++) {
-      const v = cellAfter(lines, i, /^설\s*교$/);
+      // 특별예배는 "설교" 대신 "송구영신 특별메시지"처럼 적는다
+      const v = tidyCell(cellAfter(lines, i, /^(설\s*교|[^\s].*특별\s*메시지|말씀\s*선포)$/));
       if (v && v.length >= 3 && v.length <= 40 && !bad.test(v)) return v;
     }
   }
