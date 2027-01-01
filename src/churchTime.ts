@@ -116,9 +116,11 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
     // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
     end: 24 * 60 + 30,
     // 주보에 적힌 그대로 — 로마서(Romans) 12:1 · "산 제물(Living Sacrifice)"
-    eyebrow: '한 해의 마지막 밤',
+    // 줄이 많으면 카드가 빽빽해진다. 배지가 이미 예배 이름을 말하므로
+    // 작은 줄은 비우고(교회 이름으로 대신), 큰 글씨는 한 줄만 둔다.
+    eyebrow: '',
     scripture: '로마서 12:1',
-    heroLine: '산 제물\nLiving Sacrifice',
+    heroLine: '산 제물',
     times: '밤 11:15 · 본당',
     verseDate: '2027-01-01',
   },

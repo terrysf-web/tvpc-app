@@ -241,7 +241,7 @@ export default function HomeScreen() {
   // 위에서부터 먼저 맞는 것을 쓴다. 새 특별예배 배경은 여기에 한 줄 추가.
   // dark=false 는 밝은 그림 — 흰 글씨 대신 진한 남색 글씨를 쓴다.
   const SPECIAL_SERVICE_BG: { test: RegExp; uri: string; dark?: boolean }[] = [
-    { test: /송구영신|송구\s*영신/, uri: '/hero-newyear.jpg', dark: true },
+    { test: /송구영신|송구\s*영신/, uri: '/hero-newyear.jpg', dark: false },
     { test: /성탄|크리스마스|christmas/i, uri: '/hero-christmas.jpg', dark: false },
     { test: /추수\s*감사/, uri: '/hero-thanksgiving.jpg' },
     { test: /야외|체육대회/, uri: '/hero-outdoor-2026.jpg' },
@@ -442,7 +442,9 @@ export default function HomeScreen() {
               </View>
               <View style={styles.heroBottom}>
                 <Text style={[styles.heroRef, !sb.dark && styles.heroRefDark]}>
-                  {special && !special.over ? special.eyebrow : churchInfo.nameKo}
+                  {special && !special.over
+                    ? special.eyebrow || churchInfo.nameKo
+                    : churchInfo.nameKo}
                 </Text>
                 {/* 금빛 한 줄 — 본문과 시간·장소. 교회에서 보내주신 시안의 결을 따른다. */}
                 {special && !special.over && (
@@ -916,8 +918,9 @@ const styles = StyleSheet.create({
   heroScripture: {
     fontFamily: font.extraBold,
     fontSize: 13.5,
-    // 크림빛 하늘과 겹치는 자리라 옅은 금빛은 묻힌다 — 대비 6.3:1 까지 내렸다
-    color: '#6B4A0F',
+    // 밝은 그림 위에서는 다른 글씨와 같은 남색으로 둔다 — 색이 하나 줄면
+    // 카드가 덜 복잡해 보인다. 어두운 그림 위는 아래 OnDark 가 맡는다.
+    color: '#1F3A5F',
     marginBottom: 7,
     textShadowColor: 'rgba(255,255,255,0.95)',
     textShadowRadius: 7,
