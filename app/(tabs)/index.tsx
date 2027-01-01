@@ -505,6 +505,28 @@ export default function HomeScreen() {
                               : '▶ 2부 온라인예배'}
                       </Text>
                     </Pressable>
+                    {/* 특별예배는 평일에 드려 홈 바로가기에 말씀 칸이 없다 —
+                        예배 중에 본문을 열 수 있게 단추를 나란히 둔다. */}
+                    {special && !special.over && (
+                      <Pressable
+                        style={[
+                          styles.heroBtn,
+                          sb.dark ? styles.heroBtnGhost : styles.heroBtnGhostLight,
+                        ]}
+                        onPress={() => router.push('/word')}
+                        accessibilityRole="button"
+                        accessibilityLabel="오늘의 말씀 보기"
+                      >
+                        <Text
+                          style={[
+                            styles.heroBtnText,
+                            sb.dark ? styles.heroBtnGhostText : styles.heroBtnGhostTextLight,
+                          ]}
+                        >
+                          말씀 보기
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
                 )}
               </View>
