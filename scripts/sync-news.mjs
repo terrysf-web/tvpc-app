@@ -446,9 +446,10 @@ const NOTICE_BOARD = 'https://tvpc.church/wp/ko/anouncement/';
 /** 게시판에서 가져올 글 수 — 소식 탭이 넘치지 않게 */
 const MAX_NOTICES = Number(process.env.MAX_NOTICES || 12);
 
-/** "2026년 12월 31일" 또는 "2026.12.31" → 2026-12-31 */
+/** "2026년 12월 31일" 또는 "2026.12.31" → 2026-12-31
+ *  (글 제목에 "10얼 11일"처럼 오타가 있어도 읽는다) */
 function noticeDate(title, listed) {
-  const k = String(title).match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  const k = String(title).match(/(\d{4})\s*년\s*(\d{1,2})\s*[월얼워]\s*(\d{1,2})\s*일/);
   if (k) return `${k[1]}-${pad(Number(k[2]))}-${pad(Number(k[3]))}`;
   const d = String(listed).match(/(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
   if (d) return `${d[1]}-${pad(Number(d[2]))}-${pad(Number(d[3]))}`;
@@ -479,8 +480,22 @@ function parseNoticeBoard(html) {
 }
 
 console.log('[소식] 교회 소식 게시판:');
+// 게시판은 한 쪽에 10건씩이다. 지난 소식 카드도 게시판 글로 이어 주려고
+// 몇 쪽 더 읽는다 — 예전에 주보에서 만든 문서들은 본문이 비어 있다.
+const NOTICE_PAGES = Number(process.env.NOTICE_PAGES || 5);
 const boardHtml = await tryFetch(NOTICE_BOARD);
 const notices = boardHtml ? parseNoticeBoard(boardHtml) : [];
+if (boardHtml) {
+  const seenNotice = new Set(notices.map((n) => n.date));
+  for (let page = 2; page <= NOTICE_PAGES; page++) {
+    const more = await tryFetch(`${NOTICE_BOARD}?pageid=${page}`);
+    if (!more) break;
+    const rows = parseNoticeBoard(more).filter((n) => !seenNotice.has(n.date));
+    if (rows.length === 0) break;
+    for (const r of rows) seenNotice.add(r.date);
+    notices.push(...rows);
+  }
+}
 if (!boardHtml) {
   console.log('  ✗ 게시판을 읽지 못했습니다 — 지난 소식은 그대로 둡니다.');
 } else if (notices.length === 0) {
@@ -488,12 +503,32 @@ if (!boardHtml) {
 } else {
   // 새 글이 위에 오도록 날짜 내림차순으로 자른다
   notices.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  for (const n of notices.slice(0, MAX_NOTICES)) {
+  let added = 0;
+  for (const [i, n] of notices.entries()) {
     // 예전에 주보에서 만든 같은 날짜 문서가 있으면 그것을 고쳐 쓴다 —
     // 같은 주가 두 번 보이지 않게, 그리고 비어 있던 본문 대신 게시판 글로
-    // 열리게 한다.
-    const old = await db.doc(`news/bulletin-${n.date}`).get();
-    const ref = old.exists ? old.ref : db.doc(`news/web-${n.date}`);
+    // 열리게 한다. 글 제목의 날짜가 하루 어긋나게 적힌 주도 있어 앞뒤
+    // 하루까지 같은 주로 본다.
+    const near = [n.date];
+    for (const d of [-1, 1]) {
+      const t = new Date(`${n.date}T12:00:00Z`);
+      t.setUTCDate(t.getUTCDate() + d);
+      near.push(t.toISOString().slice(0, 10));
+    }
+    let ref = null;
+    for (const d of near) {
+      for (const id of [`bulletin-${d}`, `web-${d}`]) {
+        const snap = await db.doc(`news/${id}`).get();
+        if (snap.exists) { ref = snap.ref; break; }
+      }
+      if (ref) break;
+    }
+    // 새로 만드는 것은 최근 글까지만 — 지난 글은 이미 있는 카드만 고친다
+    if (!ref) {
+      if (i >= MAX_NOTICES) continue;
+      ref = db.doc(`news/web-${n.date}`);
+    }
+    added++;
     await ref.set(
       {
         title: `교회 소식 · ${n.title}`,
@@ -506,7 +541,7 @@ if (!boardHtml) {
     );
     console.log(`  ✓ ${n.date}  ${n.title}  → ${ref.id}`);
   }
-  console.log(`[소식] 교회 소식 ${Math.min(notices.length, MAX_NOTICES)}건 등록`);
+  console.log(`[소식] 교회 소식 ${added}건 등록(게시판 글 ${notices.length}건)`);
 }
 
 // ── 2. 일정 ────────────────────────────────────────────────────
