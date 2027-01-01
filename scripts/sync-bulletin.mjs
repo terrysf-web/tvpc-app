@@ -629,6 +629,13 @@ if (process.env.DEBUG_PDF_INFO) {
  */
 async function applyBulletinVerse(docRef, scripture, auto, label) {
   const cur = await docRef.get();
+  // 잠근 날은 건드리지 않는다. 특별예배 본문을 손으로 올려 둔 날이다 —
+  // 2026-12-31 송구영신(로마서 12:1)을 1월 1일 카드에 올렸더니, 그 뒤
+  // 동기화가 생명의 삶 본문으로 도로 덮었다.
+  if (cur.exists && cur.get('locked') === true) {
+    console.log(`${label}: 잠긴 말씀입니다 — 그대로 둡니다`);
+    return false;
+  }
   const isManual = cur.exists && cur.get('source') !== 'auto';
   if (isManual) {
     if (String(cur.get('reference') ?? '') === scripture.reference) {
