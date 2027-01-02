@@ -1,115 +1,14 @@
-import { useLocalSearchParams } from 'expo-router';
-import Megaphone from 'lucide-react-native/dist/esm/icons/megaphone.mjs';
+import { Redirect } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { OverlayHeader } from '../../src/components/OverlayHeader';
-import { useBulletin } from '../../src/data/bulletin';
-import { colors, font, radius, shadows } from '../../src/theme';
-
-function dateLabel(date: string): string {
-  const d = new Date(date + 'T00:00:00');
-  return d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
-}
 
 /**
- * 소식 탭의 "교회 소식" 카드에서 들어오는 화면 — 그 주 주보의 교회 소식만
- * 번호 매긴 목록으로 보여준다. 예배 순서·설교 등 주보의 다른 내용은 없다.
+ * 예전에는 그 주 주보에서 뽑은 "교회 소식"을 번호 매긴 목록으로 보여 줬다.
+ * 이제 주보는 PDF 그림 그대로만 보여 주고 글자를 읽지 않으므로, 이 화면에는
+ * 아무것도 들어오지 않아 늘 "불러올 소식이 없습니다"만 떴다.
+ *
+ * 교회 소식은 교회 홈페이지 게시판에서 받아 소식 탭에 낸다. 예전 주소로
+ * 들어오면 주보로 보낸다(그 주 종이 주보에 소식이 실려 있다).
  */
 export default function NoticesScreen() {
-  const { date } = useLocalSearchParams<{ date: string }>();
-  const { bulletin, loading } = useBulletin(date ?? null, false);
-  const notices = bulletin?.notices ?? [];
-
-  return (
-    <View style={styles.screen}>
-      <OverlayHeader title="교회 소식" />
-      <ScrollView contentContainerStyle={styles.content}>
-        {loading && !bulletin && (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        )}
-        {!loading && notices.length === 0 && (
-          <Text style={styles.empty}>불러올 소식이 없습니다.</Text>
-        )}
-        {notices.length > 0 && (
-          <View style={[styles.card, shadows.card]}>
-            <View style={styles.headRow}>
-              <View style={styles.headWrap}>
-                <View style={styles.iconChip}>
-                  <Megaphone size={13} color={colors.tagOrangeText} strokeWidth={2} />
-                </View>
-                <Text style={styles.headTitle}>교회 소식</Text>
-              </View>
-              <Text style={styles.headDate}>{dateLabel(date ?? '')}</Text>
-            </View>
-            {notices.map((n, i) => (
-              <View key={i} style={[styles.row, i === notices.length - 1 && styles.rowLast]}>
-                <View style={styles.numBadge}>
-                  <Text style={styles.numText}>{i + 1}</Text>
-                </View>
-                <View style={styles.textCol}>
-                  <Text style={styles.title}>{n.title}</Text>
-                  <Text style={styles.body}>{n.body}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
-    </View>
-  );
+  return <Redirect href="/bulletin" />;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.screenBg },
-  content: { padding: 16, paddingBottom: 40 },
-  center: { paddingTop: 90, alignItems: 'center' },
-  empty: {
-    textAlign: 'center',
-    marginTop: 48,
-    fontFamily: font.regular,
-    fontSize: 13.5,
-    color: colors.faint,
-  },
-  card: { backgroundColor: colors.card, borderRadius: radius.card, padding: 16 },
-  headRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  headWrap: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  iconChip: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    backgroundColor: colors.tagOrangeBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headTitle: { fontFamily: font.extraBold, fontSize: 15, color: colors.title },
-  headDate: { fontFamily: font.bold, fontSize: 15, color: colors.muted },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingVertical: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.divider,
-  },
-  rowLast: { borderBottomWidth: 0 },
-  numBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.tagOrangeBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 1,
-  },
-  numText: { fontFamily: font.extraBold, fontSize: 11, color: colors.tagOrangeText },
-  textCol: { flex: 1 },
-  title: { fontFamily: font.bold, fontSize: 13.5, color: colors.body },
-  body: { fontFamily: font.regular, fontSize: 12.5, color: colors.muted, marginTop: 3, lineHeight: 18 },
-});

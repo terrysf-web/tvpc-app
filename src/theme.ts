@@ -13,7 +13,7 @@ export const colors = {
   tagGreenBg: '#E8F3EC',
   tagBlueText: '#2563A8',
   tagBlueBg: '#E7F0F9',
-  tagOrangeText: '#C97A16',
+  tagOrangeText: '#8A5410',
   tagOrangeBg: '#FBEEDC',
   tagGrayText: '#6B7079',
   tagGrayBg: '#EEEEF1',
@@ -36,10 +36,14 @@ export const colors = {
   muted: '#545D6B',
   muted2: '#616A77',
   muted3: '#6C7480',
-  faint: '#6F7884',
-  faint2: '#A6AEBA',
+  // 옅은 회색 글씨 — 50~70대 교인이 밝은 데서도 읽으시게 진하게 잡는다
+  //  (흰 바탕 6.16:1, 옅은 회색 바탕 5.34:1)
+  faint: '#5A626E',
+  // 가장 옅은 글씨와 › 화살표 — 예전 #A6AEBA는 1.94:1로 거의 안 보였다
+  faint2: '#636C79',
 
-  tabInactive: '#7A828C',
+  // 아래 탭 — 지금 어느 탭인지 알아보시게 (예전 3.89:1 → 5.78:1)
+  tabInactive: '#5E6675',
   segInactive: '#727A85',
 
   // 배경/구분선 — 배경을 살짝 푸른 회색으로 둬 흰 카드가 또렷이 떠 보이게

@@ -21,7 +21,8 @@ import { useUnread } from '../../src/unread';
  * 여기가 모자라면 글자가 잘리지는 않고 위아래로 눌린 듯 보이니, 실기기
  * 확인 후 부족하면 이 값을 올린다.
  */
-const BAR_H = 40;
+// 50~70대 교인이 가장 자주 누르는 자리다. 권장 44pt보다 낮아 자꾸 빗나갔다.
+const BAR_H = 48;
 
 /** 하단 5탭 — 홈 · 말씀 · 설교 · 소식 · 더보기 */
 export default function TabsLayout() {
@@ -57,7 +58,9 @@ export default function TabsLayout() {
         tabBarLabelPosition: 'beside-icon',
         tabBarLabelStyle: {
           fontFamily: font.medium,
-          fontSize: 10.5,
+          // 10.5 → 12. 작은 화면(320px)에서도 "더보기"가 한 칸에 들어간다
+          //  (아이콘 21 + 여백 4 + 글씨 36 = 61 < 한 칸 62.4)
+          fontSize: 12,
           marginLeft: 4,
         },
         tabBarActiveBackgroundColor: 'transparent',
