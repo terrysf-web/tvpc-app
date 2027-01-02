@@ -1183,7 +1183,7 @@ async function syncQtVerses(dates, bible, findBook, restWeek = false) {
           : `${bookName} ${p.ch1}:${p.v1}`;
     const docRef = db.doc(`verses/${d}`);
     const first = picked[0].text.replace(/^\[\d+장\]\s*/, '');
-    await applyBulletinVerse(
+    const wrote = await applyBulletinVerse(
       docRef,
       {
         date: d,
@@ -1215,7 +1215,9 @@ async function syncQtVerses(dates, bible, findBook, restWeek = false) {
       },
       `  – ${d} ${ref}`,
     );
-    console.log(`  ✓ ${d}  ${ref} (${picked.length}절)`);
+    // 쓰지 않았는데 ✓를 찍으면 기록을 믿을 수 없다 — 잠긴 날(손으로 올린
+    // 특별예배 본문)을 건너뛰고도 "등록했다"고 적어, 덮어쓴 줄 알았다.
+    if (wrote) console.log(`  ✓ ${d}  ${ref} (${picked.length}절)`);
   }
 }
 
