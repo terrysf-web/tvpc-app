@@ -962,6 +962,38 @@ async function syncSundayReading() {
 
 
 
+
+/**
+ * 새벽예배 주간(화~토) — 오늘(교회 시각)이 속한 주.
+ *
+ * 예전에는 주보 날짜에서 셈했다. 주보가 늘 주일 것이라고 본 것인데,
+ * 12/31 송구영신처럼 하루짜리 특별예배 주보가 최신이 되면 목요일을
+ * 주일로 치고 화~토를 셌다. 2027-01-02 토요일에 주간이
+ * "1/5, 1/6, 1/7, 1/1, 1/2"로 엉켜, 게시판에 있는 1/1·1/2 본문을
+ * 못 찾고 생명의 삶으로 덮었다. 주보가 아니라 달력으로 센다.
+ */
+function dawnWeekDates(now = new Date()) {
+  // 교회 시각(태평양)의 오늘
+  const f = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const [ty, tm, td] = f.format(now).split('-').map(Number);
+  const today = new Date(Date.UTC(ty, tm - 1, td));
+  // 이번 주 주일(오늘 포함 이전) → 그 주 화~토
+  const sunday = new Date(today);
+  sunday.setUTCDate(sunday.getUTCDate() - sunday.getUTCDay());
+  const out = [];
+  for (let add = 2; add <= 6; add++) {
+    const d = new Date(sunday);
+    d.setUTCDate(d.getUTCDate() + add);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 async function syncDawnVerses() {
 
 
@@ -976,10 +1008,7 @@ async function syncDawnVerses() {
   // 주보 표를 좌표로 되짚는 것보다 훨씬 덜 깨진다. 게시판에 그 주 글이
   // 아직 안 올라왔으면 지금까지 하던 대로 주보 표로 간다.
   {
-    const isoOf = (d) => (d ? d.toISOString().slice(0, 10) : null);
-    const want = ['화', '수', '목', '금', '토']
-      .map((dow) => isoOf(bulletinWeekDate(dow, null)))
-      .filter(Boolean);
+    const want = dawnWeekDates();
     const got = want.filter((d) => morningByDate.has(d));
     const rested = want.filter((d) => morningRestDates.has(d));
     if (want.length && (got.length >= 3 || rested.length >= 3)) {
@@ -1081,11 +1110,16 @@ async function syncDawnVerses() {
 
   // 게시판에 그 주 글이 없다 — 생명의 삶 본문으로 채운다.
   // 주보 PDF 표를 좌표로 더듬어 읽던 길은 2026-12에 걷어냈다.
-  const isoDay = (d) => (d ? d.toISOString().slice(0, 10) : null);
-  const week = ['화', '수', '목', '금', '토']
-    .map((dow) => isoDay(bulletinWeekDate(dow, null)))
-    .filter(Boolean);
-  if (week.length) await syncQtVerses(week, bible, findBook, morningRestWeek);
+  const week = dawnWeekDates();
+  // 게시판에 있는 날은 생명의 삶으로 덮지 않는다 — 주간을 잘못 잡았더라도
+  // 교회가 읽는 본문이 있으면 그것이 먼저다.
+  const fromBoard = week.filter((d) => morningByDate.get(d)?.book);
+  const rest = week.filter((d) => !fromBoard.includes(d));
+  if (fromBoard.length) {
+    console.log(`[새벽] 주간은 못 맞췄지만 게시판에 있는 ${fromBoard.length}일은 게시판으로 등록합니다`);
+    await registerFromMorningBoard(fromBoard);
+  }
+  if (rest.length) await syncQtVerses(rest, bible, findBook, morningRestWeek);
 }
 
 /**
