@@ -155,8 +155,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 13,
   },
-  primaryBtnText: { fontFamily: font.bold, fontSize: 14.5, color: '#FFFFFF' },
+  primaryBtnText: { fontFamily: font.bold, fontSize: 15.5, color: '#FFFFFF' },
   row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
   ghostBtn: { paddingVertical: 6, paddingHorizontal: 4 },
-  ghostBtnText: { fontFamily: font.medium, fontSize: 13, color: colors.muted3 },
+  ghostBtnText: { fontFamily: font.bold, fontSize: 14.5, color: colors.muted },
 });

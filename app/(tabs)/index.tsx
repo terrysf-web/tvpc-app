@@ -1025,8 +1025,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 14,
   },
-  yearlyLabel: { fontFamily: font.bold, fontSize: 14.5, color: '#38513F' },
-  yearlySub: { fontFamily: font.regular, fontSize: 12, color: '#6E7A68', marginTop: 2 },
+  yearlyLabel: { fontFamily: font.bold, fontSize: 15.5, color: '#38513F' },
+  yearlySub: { fontFamily: font.regular, fontSize: 13, color: '#5E6A59', marginTop: 2 },
   yearlyChip: {
     backgroundColor: '#38513F',
     borderRadius: 8,
@@ -1065,7 +1065,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickLabel: { fontFamily: font.medium, fontSize: 12, color: colors.body },
+  quickLabel: { fontFamily: font.medium, fontSize: 13.5, color: colors.body },
 
   eventWrap: { borderRadius: 18, marginBottom: 22 },
   eventPlain: {

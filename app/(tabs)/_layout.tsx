@@ -22,7 +22,8 @@ import { useUnread } from '../../src/unread';
  * 확인 후 부족하면 이 값을 올린다.
  */
 // 50~70대 교인이 가장 자주 누르는 자리다. 권장 44pt보다 낮아 자꾸 빗나갔다.
-const BAR_H = 48;
+// 글씨를 아이콘 밑으로 내리면서 두 줄만큼 높인다.
+const BAR_H = 58;
 
 /** 하단 5탭 — 홈 · 말씀 · 설교 · 소식 · 더보기 */
 export default function TabsLayout() {
@@ -50,18 +51,18 @@ export default function TabsLayout() {
           borderTopWidth: 1,
           borderTopColor: colors.divider,
           height: BAR_H + insets.bottom,
-          paddingTop: 8,
-          paddingBottom: 8 + insets.bottom,
+          paddingTop: 7,
+          paddingBottom: 7 + insets.bottom,
           paddingHorizontal: 4,
         },
-        // 글자를 아이콘 아래가 아니라 옆에 둔다 — 칸이 훨씬 낮아진다
-        tabBarLabelPosition: 'beside-icon',
+        // 글자를 아이콘 밑에 둔다. 옆에 두면 칸 너비를 아이콘과 나눠 써서
+        // 390px 화면에서 "더보기"가 "더..."로 잘렸다. 밑으로 내리면 칸
+        // 전체 너비를 쓰므로 잘리지 않고 글씨도 키울 수 있다.
+        tabBarLabelPosition: 'below-icon',
         tabBarLabelStyle: {
           fontFamily: font.medium,
-          // 10.5 → 12. 작은 화면(320px)에서도 "더보기"가 한 칸에 들어간다
-          //  (아이콘 21 + 여백 4 + 글씨 36 = 61 < 한 칸 62.4)
-          fontSize: 12,
-          marginLeft: 4,
+          fontSize: 12.5,
+          marginTop: 2,
         },
         tabBarActiveBackgroundColor: 'transparent',
         sceneStyle: { backgroundColor: colors.screenBg },

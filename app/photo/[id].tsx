@@ -298,7 +298,7 @@ export default function PhotoAlbumScreen() {
             onPress={() => setViewer(null)}
             hitSlop={10}
           >
-            <X size={22} color="#FFFFFF" strokeWidth={2.2} />
+            <X size={26} color="#FFFFFF" strokeWidth={2.3} />
           </Pressable>
           {!zoomed && (
             <Text style={[styles.counter, { bottom: insets.bottom + 18 }]}>

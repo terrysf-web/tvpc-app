@@ -500,11 +500,11 @@ export default function HelpScreen() {
         right={
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            hitSlop={10}
+            hitSlop={14}
             accessibilityRole="button"
             accessibilityLabel="안내서 닫기"
           >
-            <X size={22} color={colors.title} strokeWidth={2.1} />
+            <X size={26} color={colors.title} strokeWidth={2.2} />
           </Pressable>
         }
       />
