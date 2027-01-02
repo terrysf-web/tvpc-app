@@ -5,7 +5,7 @@ import Home from 'lucide-react-native/dist/esm/icons/house.mjs';
 import MoreHorizontal from 'lucide-react-native/dist/esm/icons/ellipsis.mjs';
 import PlayCircle from 'lucide-react-native/dist/esm/icons/circle-play.mjs';
 import React from 'react';
-import { View } from 'react-native';
+import { Text, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NewDot } from '../../src/components/NewDot';
 import { colors, font } from '../../src/theme';
@@ -23,7 +23,10 @@ import { useUnread } from '../../src/unread';
  */
 // 50~70대 교인이 가장 자주 누르는 자리다. 권장 44pt보다 낮아 자꾸 빗나갔다.
 // 글씨를 아이콘 밑으로 내리면서 두 줄만큼 높인다.
-const BAR_H = 58;
+//   위 여백 6 + 아이콘 21 + 사이 2 + 글씨 한 줄 17 + 아래 여백 8 = 54
+// 여기에 여유 12를 더해 둔다. 58로 뒀더니 글씨 아랫부분이 잘렸다 —
+// 한글은 받침까지 있어 글씨 크기보다 한 줄이 더 높다.
+const BAR_H = 60;
 
 /** 하단 5탭 — 홈 · 말씀 · 설교 · 소식 · 더보기 */
 export default function TabsLayout() {
@@ -33,11 +36,33 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   // 새로 올라온 것이 있는 탭에 빨간 점 — 그 탭을 열면 사라진다
   const { groupIsNew } = useUnread();
-  /** 아이콘 오른쪽 위에 점을 얹는다(자리를 차지하지 않게 띄운다) */
-  const withDot = (icon: React.ReactNode, group: string) => (
-    <View>
-      {icon}
-      {groupIsNew(group) && <NewDot style={{ position: 'absolute', top: -2, right: -3 }} />}
+  /**
+   * 한 칸을 통째로 그린다 — 아이콘 위, 글씨 아래.
+   *
+   * 예전에는 react-navigation 의 글씨칸을 그대로 썼다. 그 칸이 한 줄 높이를
+   * 11px 로 눌러 "홈"이 "호"로, "말씀"이 "막쓰"로 받침이 잘려 보였다.
+   * 글씨를 아이콘 옆에 두면 칸 너비를 나눠 써서 "더보기"가 "더..."로 잘렸다.
+   * 그래서 글씨칸을 끄고(tabBarShowLabel: false) 여기서 직접 쌓는다.
+   */
+  const tabItem = (
+    icon: React.ReactNode,
+    label: string,
+    color: ColorValue,
+    group?: string,
+  ) => (
+    <View style={{ alignItems: 'center', justifyContent: 'center', width: 72 }}>
+      <View>
+        {icon}
+        {group && groupIsNew(group) && (
+          <NewDot style={{ position: 'absolute', top: -2, right: -3 }} />
+        )}
+      </View>
+      <Text
+        numberOfLines={1}
+        style={{ fontFamily: font.medium, fontSize: 12.5, lineHeight: 18, marginTop: 3, color }}
+      >
+        {label}
+      </Text>
     </View>
   );
   return (
@@ -51,19 +76,12 @@ export default function TabsLayout() {
           borderTopWidth: 1,
           borderTopColor: colors.divider,
           height: BAR_H + insets.bottom,
-          paddingTop: 7,
-          paddingBottom: 7 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: 8 + insets.bottom,
           paddingHorizontal: 4,
         },
-        // 글자를 아이콘 밑에 둔다. 옆에 두면 칸 너비를 아이콘과 나눠 써서
-        // 390px 화면에서 "더보기"가 "더..."로 잘렸다. 밑으로 내리면 칸
-        // 전체 너비를 쓰므로 잘리지 않고 글씨도 키울 수 있다.
-        tabBarLabelPosition: 'below-icon',
-        tabBarLabelStyle: {
-          fontFamily: font.medium,
-          fontSize: 12.5,
-          marginTop: 2,
-        },
+        // 글씨는 tabItem 이 그린다 — 위 주석 참고
+        tabBarShowLabel: false,
         tabBarActiveBackgroundColor: 'transparent',
         sceneStyle: { backgroundColor: colors.screenBg },
       }}
@@ -72,7 +90,8 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: '홈',
-          tabBarIcon: ({ color }) => <Home size={21} color={color} strokeWidth={1.9} />,
+          tabBarIcon: ({ color }) =>
+            tabItem(<Home size={21} color={color} strokeWidth={1.9} />, '홈', color),
         }}
       />
       <Tabs.Screen
@@ -80,7 +99,7 @@ export default function TabsLayout() {
         options={{
           title: '말씀',
           tabBarIcon: ({ color }) =>
-            withDot(<BookOpen size={21} color={color} strokeWidth={1.9} />, 'word'),
+            tabItem(<BookOpen size={21} color={color} strokeWidth={1.9} />, '말씀', color, 'word'),
         }}
       />
       <Tabs.Screen
@@ -88,7 +107,7 @@ export default function TabsLayout() {
         options={{
           title: '설교',
           tabBarIcon: ({ color }) =>
-            withDot(<PlayCircle size={21} color={color} strokeWidth={1.9} />, 'sermon'),
+            tabItem(<PlayCircle size={21} color={color} strokeWidth={1.9} />, '설교', color, 'sermon'),
         }}
       />
       <Tabs.Screen
@@ -96,14 +115,15 @@ export default function TabsLayout() {
         options={{
           title: '소식',
           tabBarIcon: ({ color }) =>
-            withDot(<Bell size={21} color={color} strokeWidth={1.9} />, 'news'),
+            tabItem(<Bell size={21} color={color} strokeWidth={1.9} />, '소식', color, 'news'),
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
           title: '더보기',
-          tabBarIcon: ({ color }) => <MoreHorizontal size={21} color={color} strokeWidth={1.9} />,
+          tabBarIcon: ({ color }) =>
+            tabItem(<MoreHorizontal size={21} color={color} strokeWidth={1.9} />, '더보기', color),
         }}
       />
     </Tabs>
