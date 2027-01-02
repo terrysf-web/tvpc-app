@@ -83,8 +83,8 @@ export type SpecialService = {
   end: number;
   /** 배지 아래 작은 줄 — 그날의 설교 제목 */
   eyebrow: string;
-  /** 금빛 줄 — 본문과 시간·장소 */
-  scripture: string;
+  /** 금빛 줄 — 본문. 아직 모르면 비운다(지어내지 않는다) */
+  scripture?: string;
   /** 카드 가운데 큰 글씨 (줄바꿈 가능) */
   heroLine: string;
   /** 시간·장소 한 줄 */
@@ -124,6 +124,50 @@ const SPECIAL_SERVICES: Record<string, SpecialService> = {
   },
 };
 
+/**
+ * 해마다 같은 날 돌아오는 특별예배 — 성탄절(12/25)과 송구영신(12/31).
+ *
+ * 예전에는 위 표에 그 해 날짜를 적어야만 카드가 떴다. 2026년 것만 적혀
+ * 있어서 2027년 성탄절·송구영신에는 아무 카드도 뜨지 않을 참이었다 —
+ * 해마다 코드를 고쳐 배포해야 했다는 뜻이다. 이제 날짜만으로 뜬다.
+ *
+ * 시각과 본문은 해마다 다르므로 지어 넣지 않는다. 비워 두면 카드가 그 줄을
+ * 아예 내지 않는다. 그 해 시각·본문·설교 제목이 정해지면 위 표에 그 날짜로
+ * 한 줄 적어 덮어쓴다(표가 늘 이깁니다).
+ */
+function yearlySpecial(ymd: string): SpecialService | null {
+  const [y, mm, dd] = ymd.split('-');
+  const md = `${mm}-${dd}`;
+  // 그날이 주일이면 평소 주일 카드가 이미 있다 — 시각도 본문도 모르는
+  // 기본 카드로 덮어쓰지 않는다. (2033년 성탄절은 주일이다)
+  const wd = new Date(Date.UTC(Number(y), Number(mm) - 1, Number(dd))).getUTCDay();
+  if (wd === 0) return null;
+  if (md === '12-25') {
+    return {
+      name: '성탄절 연합예배',
+      start: 0,
+      // 그날 하루 내내 안내로 둔다 — 시각을 모르니 "끝났다"고 할 수 없다
+      end: 24 * 60 - 1,
+      eyebrow: '성탄을 함께 기뻐하며',
+      heroLine: '우리에게 오신\n예수 그리스도',
+      times: '본당',
+    };
+  }
+  if (md === '12-31') {
+    return {
+      name: '송구영신예배',
+      start: 22 * 60,
+      // 자정을 넘겨 새해 0시 30분까지 — 1월 1일로 넘어가도 카드가 남는다
+      end: 24 * 60 + 30,
+      eyebrow: '한 해의 마지막 밤',
+      heroLine: '묵은해를 보내고\n새해를 맞으며',
+      times: '본당',
+      verseDate: `${Number(y) + 1}-01-01`,
+    };
+  }
+  return null;
+}
+
 /** 교회 기준 어제 날짜 */
 function prevChurchDate(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -139,11 +183,12 @@ export type SpecialServiceNow = SpecialService & { over: boolean };
 export function specialService(now: Date = new Date()): SpecialServiceNow | null {
   const today = churchDate(now);
   const { minutes } = churchNow(now);
-  const s = SPECIAL_SERVICES[today];
+  const s = SPECIAL_SERVICES[today] ?? yearlySpecial(today);
   if (s) return { ...s, over: minutes >= s.end };
   // 자정을 넘기는 예배 — 날짜가 바뀌었다고 예배 중인 카드를 내리면 안 된다.
   // 송구영신예배는 새해 0시를 지나 끝난다.
-  const last = SPECIAL_SERVICES[prevChurchDate(today)];
+  const yesterday = prevChurchDate(today);
+  const last = SPECIAL_SERVICES[yesterday] ?? yearlySpecial(yesterday);
   if (last && last.end > 24 * 60 && minutes < last.end - 24 * 60) {
     return { ...last, over: false };
   }
