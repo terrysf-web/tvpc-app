@@ -25,12 +25,21 @@ const STEPS = [
 export default function OfferingScreen() {
   const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState(false);
-  const copyEmail = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(ZELLE_EMAIL).catch(() => {});
+  const [copyFailed, setCopyFailed] = useState(false);
+  // 복사가 정말 됐을 때만 "복사됐습니다"라고 한다. 예전에는 실패해도 늘
+  // 성공으로 보여, 은행 앱에 아무것도 안 들어갔는데 된 줄 아셨다.
+  const copyEmail = async () => {
+    setCopyFailed(false);
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard) {
+        throw new Error('clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(ZELLE_EMAIL);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopyFailed(true);
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
   };
 
   return (
@@ -79,6 +88,13 @@ export default function OfferingScreen() {
               <Copy size={19} color={colors.primary} strokeWidth={1.9} />
             )}
           </Pressable>
+          {/* 복사가 안 되는 기기도 있다 — 그때는 직접 적으실 수 있게 알린다 */}
+          {copyFailed && (
+            <Text style={styles.copyFailed}>
+              이 기기에서는 자동 복사가 되지 않습니다. 위 이메일 주소를 길게 눌러
+              복사하시거나 그대로 적어 주세요.
+            </Text>
+          )}
           {STEPS.map((t, i) => (
             <View key={i} style={styles.stepRow}>
               <View style={styles.stepNum}>
@@ -153,6 +169,17 @@ const styles = StyleSheet.create({
   },
   zelleEmailLabel: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted },
   zelleEmail: { marginTop: 2, fontFamily: font.extraBold, fontSize: 15.5, color: colors.primary },
+  copyFailed: {
+    fontFamily: font.medium,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#B23B2E',
+    backgroundColor: '#FBEAE6',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
   stepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 },
   stepNum: {
     width: 20,

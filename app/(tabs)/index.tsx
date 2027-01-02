@@ -39,6 +39,7 @@ import { useSundayBg, useVerseBg } from '../../src/verseBg';
 import { mmss, useInlineAudio } from '../../src/inlineAudio';
 import { NewDot } from '../../src/components/NewDot';
 import { useUnread } from '../../src/unread';
+import { eventKey, todayKey as todayKeyOf } from '../../src/eventDate';
 import { setAppReady } from '../../src/appBoot';
 import { useAdminAuth } from '../../src/data/admin';
 import { canManageSermonAudio } from '../../src/roles';
@@ -126,20 +127,8 @@ export default function HomeScreen() {
   const latestSermon = latestMainSermon(onlySermons);
   const featured = pickFeaturedSermon(onlySermons);
   // 다가오는 일정 — 달력 표시용으로 보관하는 지난 일정은 건너뛴다
-  const eventKey = (e: (typeof events)[number]): string => {
-    if (e.sortKey && /^\d{4}-\d{2}-\d{2}$/.test(e.sortKey)) return e.sortKey;
-    const m = e.dateLabel.match(/(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);
-    if (!m) return '9999-99-99';
-    const nowD = new Date();
-    let yy = nowD.getFullYear();
-    const cand = new Date(yy, Number(m[1]) - 1, Number(m[2]));
-    if (cand.getTime() < nowD.getTime() - 180 * 86400e3) yy += 1;
-    return `${yy}-${String(m[1]).padStart(2, '0')}-${String(m[2]).padStart(2, '0')}`;
-  };
-  const todayKey = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
+  //  (고르는 기준은 소식 탭과 함께 쓰려고 src/eventDate.ts 로 옮겼다)
+  const todayKey = todayKeyOf();
   const futureEvents = events
     .filter((e) => eventKey(e) >= todayKey)
     .sort((a, b) => (eventKey(a) < eventKey(b) ? -1 : 1));

@@ -8,6 +8,7 @@ import { PhotoSlot } from '../../src/components/PhotoSlot';
 import { SegmentTabs } from '../../src/components/SegmentTabs';
 import { Tag } from '../../src/components/Tag';
 import { useEvents, useNews } from '../../src/data/hooks';
+import { eventKey, todayKey } from '../../src/eventDate';
 import { useNewsBanner } from '../../src/newsBanner';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { openExternal } from '../../src/links';
@@ -80,10 +81,13 @@ export default function NewsScreen() {
     .filter((n) => n.category === (tab === 'event' ? 'event' : 'notice'))
     .sort((a, b) => (tab === 'event' ? (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) : 0));
 
-  // 일정 탭 — 교회 달력 전체(행사 페이지에 있는 행사는 행사 탭에 있으므로 제외)
+  // 일정 탭 — 교회 달력 중 오늘 이후(행사 페이지에 있는 행사는 행사 탭에 있으므로 제외).
+  // 달력에는 지난 일정도 보관하는데 거르지 않아, "다가오는 일정"이라 적어 두고
+  // 맨 위에 몇 달 전 일정이 올라와 있었다. 홈과 같은 기준을 쓴다.
+  const today = todayKey();
   const schedule = events
-    .filter((e) => !(e.url && e.url.includes('/event/')))
-    .sort((a, b) => ((a.sortKey ?? a.dateLabel) < (b.sortKey ?? b.dateLabel) ? -1 : 1));
+    .filter((e) => !(e.url && e.url.includes('/event/')) && eventKey(e) >= today)
+    .sort((a, b) => (eventKey(a) < eventKey(b) ? -1 : 1));
 
   return (
     <View style={styles.screen}>

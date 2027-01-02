@@ -33,9 +33,10 @@ export const NOTIFICATION_TOPICS = [
   { key: 'gratitude', label: '감사일기', defaultTime: '19:00' as NotificationTimeKey },
 ] as const;
 export type NotificationTopicKey = (typeof NOTIFICATION_TOPICS)[number]['key'];
-// 알림 종류는 전부 기본값 off — 본인이 알림 설정에서 직접 켜기 전까지는
-// 강제로 켜지 않는다(긴급 공지만 예외, 위 주석 참고).
-const DEFAULT_TOPICS: NotificationTopicKey[] = [];
+// "알림 받기"를 켜면 오늘의 말씀은 함께 켠다 — 빈 채로 두었더니, 켜 놓고
+// 몇 주를 기다리다 "알림이 안 와요" 하시는 일이 생겼다(한 단계 더 들어가
+// 따로 켜야 하는 줄 모르신다). 감사일기는 그대로 본인이 켜신다.
+const DEFAULT_TOPICS: NotificationTopicKey[] = ['verse'];
 
 function defaultTimeOf(topic: NotificationTopicKey): NotificationTimeKey {
   return NOTIFICATION_TOPICS.find((t) => t.key === topic)?.defaultTime ?? '08:00';
